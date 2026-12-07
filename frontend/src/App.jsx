@@ -1,12 +1,14 @@
 import { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { Outlet } from "react-router-dom";
+
 import initializeAuth from "./utils/authInitializer";
 
 const App = () => {
 	const dispatch = useDispatch();
 
-	const { user, isAuthenticated, isInitializing } = useSelector(
-		(state) => state.auth
+	const isInitializing = useSelector(
+		(state) => state.auth.isInitializing
 	);
 
 	useEffect(() => {
@@ -16,26 +18,12 @@ const App = () => {
 	if (isInitializing) {
 		return (
 			<div className="flex min-h-screen items-center justify-center">
-				<p>Restoring session...</p>
+				<p className="text-gray-600">Restoring session...</p>
 			</div>
 		);
 	}
 
-	return (
-		<div className="flex min-h-screen items-center justify-center">
-			<div className="text-center">
-				<h1 className="text-3xl font-bold">cinqueChat</h1>
-
-				{isAuthenticated ? (
-					<p className="mt-3">
-						Logged in as <strong>{user.username}</strong>
-					</p>
-				) : (
-					<p className="mt-3">No active session. Please log in.</p>
-				)}
-			</div>
-		</div>
-	);
+	return <Outlet />;
 };
 
 export default App;
