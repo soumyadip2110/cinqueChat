@@ -171,8 +171,7 @@ export const loginUser = asyncHandler(async (req, res) => {
 
 export const refreshAccessToken = asyncHandler(
     async (req, res) => {
-        const incomingRefreshToken =
-            req.cookies?.[refreshCookieName];
+        const incomingRefreshToken = req.cookies?.[refreshCookieName];
 
         if (!incomingRefreshToken) {
             throw new ApiError(
@@ -181,8 +180,7 @@ export const refreshAccessToken = asyncHandler(
             );
         }
 
-        const incomingTokenHash =
-            hashRefreshToken(incomingRefreshToken);
+        const incomingTokenHash = hashRefreshToken(incomingRefreshToken);
 
         const session = await Session.findOne({
             refreshTokenHash: incomingTokenHash,
@@ -231,7 +229,7 @@ export const refreshAccessToken = asyncHandler(
                 },
             },
             {
-                new: true,
+                returnDocument: "after",
             }
         );
 
