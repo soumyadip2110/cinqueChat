@@ -7,6 +7,7 @@ import ApiResponse from "./utils/ApiResponse.js";
 
 import authRoutes from "./routes/auth.routes.js";
 import userRoutes from "./routes/user.routes.js";
+import conversationRoutes from "./routes/conversation.routes.js";
 
 import {
     notFound,
@@ -61,7 +62,7 @@ app.get("/api/v1/health", (req, res) => {
 // API routes
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/users", userRoutes);
-
+app.use("/api/v1/conversations", conversationRoutes);
 
 // 404 handler
 app.use(notFound);
