@@ -6,6 +6,7 @@ import helmet from "helmet";
 import ApiResponse from "./utils/ApiResponse.js";
 
 import authRoutes from "./routes/auth.routes.js";
+import userRoutes from "./routes/user.routes.js";
 
 import {
     notFound,
@@ -59,6 +60,7 @@ app.get("/api/v1/health", (req, res) => {
 
 // API routes
 app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/users", userRoutes);
 
 
 // 404 handler

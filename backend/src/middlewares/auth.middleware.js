@@ -5,7 +5,7 @@ import User from "../models/user.model.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 
-export const verifyJWT = asyncHandler(async (req, res, next) => {
+const verifyJWT = asyncHandler(async (req, res, next) => {
     const token = req
         .header("Authorization")
         ?.replace(/^Bearer\s+/i, "");
@@ -38,3 +38,5 @@ export const verifyJWT = asyncHandler(async (req, res, next) => {
 
     next();
 });
+
+export default verifyJWT;
