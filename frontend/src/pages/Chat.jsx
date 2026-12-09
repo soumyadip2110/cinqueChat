@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 
 import { logoutUser } from "../api/auth.api";
+import { searchUsers } from "../api/user.api";
 import { clearAuth } from "../features/auth/authSlice";
 
 const Chat = () => {
@@ -13,6 +14,57 @@ const Chat = () => {
 
     const [error, setError] = useState("");
     const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+    const [query, setQuery] = useState("");
+    const [users, setUsers] = useState([]);
+    const [selectedUser, setSelectedUser] = useState(null);
+    const [isSearching, setIsSearching] = useState(false);
+    const [searchError, setSearchError] = useState("");
+
+    // Search users with debounce and cancel outdated requests.
+    useEffect(() => {
+        const trimmedQuery = query.trim();
+
+        setUsers([]);
+        setSelectedUser(null);
+        setSearchError("");
+
+        if (trimmedQuery.length < 2) {
+            setIsSearching(false);
+            return;
+        }
+
+        const controller = new AbortController();
+
+        setIsSearching(true);
+
+        const timeoutId = setTimeout(async () => {
+            try {
+                const results = await searchUsers(
+                    trimmedQuery,
+                    controller.signal
+                );
+
+                setUsers(results);
+            } catch (error) {
+                if (!controller.signal.aborted) {
+                    setSearchError(
+                        error.response?.data?.message ||
+                        "Unable to search users. Please try again."
+                    );
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setIsSearching(false);
+                }
+            }
+        }, 300);
+
+        return () => {
+            clearTimeout(timeoutId);
+            controller.abort();
+        };
+    }, [query]);
 
     const handleLogout = async () => {
         setError("");
@@ -33,32 +85,151 @@ const Chat = () => {
         }
     };
 
+    const handleSelectUser = (selected) => {
+        setSelectedUser(selected);
+    };
+
     return (
         <div className="min-h-screen bg-gray-100">
+            {/* Header */}
             <header className="flex items-center justify-between border-b bg-white px-6 py-4">
-                <h1 className="text-xl font-bold text-gray-900">cinqueChat</h1>
+                <h1 className="text-xl font-bold text-gray-900">
+                    cinqueChat
+                </h1>
 
-                <button
-                    onClick={handleLogout}
-                    disabled={isLoggingOut}
-                    className="rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white hover:bg-red-600 disabled:opacity-60"
-                >
-                    {isLoggingOut ? "Logging out..." : "Logout"}
-                </button>
+                <div className="flex items-center gap-4">
+                    <span className="hidden text-sm text-gray-600 sm:block">
+                        {user?.username}
+                    </span>
+
+                    <button
+                        onClick={handleLogout}
+                        disabled={isLoggingOut}
+                        className="rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white hover:bg-red-600 disabled:opacity-60"
+                    >
+                        {isLoggingOut ? "Logging out..." : "Logout"}
+                    </button>
+                </div>
             </header>
 
-            <main className="flex min-h-[80vh] items-center justify-center px-4">
-                <div className="text-center">
-                    <h2 className="text-2xl font-semibold text-gray-800">
+            {/* Main content */}
+            <main className="mx-auto max-w-3xl px-4 py-10">
+                <div className="rounded-xl bg-white p-6 shadow-sm">
+                    <h2 className="text-2xl font-semibold text-gray-900">
                         Welcome, {user?.username}!
                     </h2>
 
-                    <p className="mt-2 text-gray-500">
-                        Your chat interface will be built here.
+                    <p className="mt-2 text-sm text-gray-500">
+                        Search for people to start a conversation.
                     </p>
 
+                    {/* User search */}
+                    <div className="mt-8">
+                        <label
+                            htmlFor="user-search"
+                            className="mb-2 block text-sm font-medium text-gray-700"
+                        >
+                            Search users
+                        </label>
+
+                        <input
+                            id="user-search"
+                            type="text"
+                            value={query}
+                            onChange={(event) => setQuery(event.target.value)}
+                            placeholder="Search by username or email..."
+                            className="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        />
+
+                        <p className="mt-2 text-xs text-gray-400">
+                            Enter at least 2 characters to search.
+                        </p>
+                    </div>
+
+                    {/* Search results */}
+                    <div className="mt-6">
+                        {isSearching && (
+                            <p className="py-4 text-center text-sm text-gray-500">
+                                Searching users...
+                            </p>
+                        )}
+
+                        {searchError && (
+                            <p className="py-4 text-center text-sm text-red-600">
+                                {searchError}
+                            </p>
+                        )}
+
+                        {!isSearching &&
+                            !searchError &&
+                            query.trim().length >= 2 &&
+                            users.length === 0 && (
+                                <p className="py-4 text-center text-sm text-gray-500">
+                                    No users found.
+                                </p>
+                            )}
+
+                        {users.length > 0 && (
+                            <div className="divide-y divide-gray-100 rounded-lg border">
+                                {users.map((searchedUser) => (
+                                    <button
+                                        key={searchedUser._id}
+                                        type="button"
+                                        onClick={() =>
+                                            handleSelectUser(searchedUser)
+                                        }
+                                        className={`flex w-full items-center justify-between px-4 py-3 text-left transition hover:bg-gray-50 ${selectedUser?._id === searchedUser._id
+                                                ? "bg-blue-50"
+                                                : ""
+                                            }`}
+                                    >
+                                        <div>
+                                            <p className="font-medium text-gray-900">
+                                                {searchedUser.username}
+                                            </p>
+
+                                            <p className="mt-1 text-sm text-gray-500">
+                                                {searchedUser.email}
+                                            </p>
+                                        </div>
+
+                                        {selectedUser?._id === searchedUser._id && (
+                                            <span className="text-sm font-medium text-blue-600">
+                                                Selected
+                                            </span>
+                                        )}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Selected user */}
+                    {selectedUser && (
+                        <div className="mt-6 rounded-lg border border-blue-200 bg-blue-50 p-4">
+                            <p className="text-sm text-gray-600">
+                                Selected user
+                            </p>
+
+                            <p className="mt-1 font-semibold text-gray-900">
+                                {selectedUser.username}
+                            </p>
+
+                            <p className="text-sm text-gray-500">
+                                {selectedUser.email}
+                            </p>
+
+                            <p className="mt-3 text-xs text-blue-700">
+                                Conversation creation will be added in the
+                                next step.
+                            </p>
+                        </div>
+                    )}
+
                     {error && (
-                        <p className="mt-4 text-sm text-red-600">{error}</p>
+                        <p className="mt-6 text-sm text-red-600">
+                            {error}
+                        </p>
                     )}
                 </div>
             </main>
