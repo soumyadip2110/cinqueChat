@@ -25,6 +25,12 @@ const conversationSchema = new mongoose.Schema(
             unique: true,
             select: false,
         },
+
+        lastMessage: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Message",
+            default: null,
+        },
     },
     {
         timestamps: true,
