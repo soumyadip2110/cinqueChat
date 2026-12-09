@@ -11,7 +11,7 @@ import {
 } from "../controllers/message.controller.js";
 
 import verifyJWT from "../middlewares/auth.middleware.js";
-import { validate } from "../middlewares/validate.middleware.js";
+import validate from "../middlewares/validate.middleware.js";
 
 const router = Router();
 
