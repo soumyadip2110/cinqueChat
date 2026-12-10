@@ -8,7 +8,10 @@ const PAGE_SIZE = 50;
 
 export const useConversationMessages = (conversationId) => {
     const [messages, setMessages] = useState([]);
-    const [isLoading, setIsLoading] = useState(false);
+
+    // Start in loading state so the initial scroll waits for API data.
+    const [isLoading, setIsLoading] = useState(true);
+
     const [isLoadingOlder, setIsLoadingOlder] = useState(false);
     const [error, setError] = useState("");
     const [olderError, setOlderError] = useState("");
