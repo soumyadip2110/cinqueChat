@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { z } from "zod";
 
 import {
     sendMessage,
@@ -13,36 +12,14 @@ import {
 import verifyJWT from "../middlewares/auth.middleware.js";
 import validate from "../middlewares/validate.middleware.js";
 
+import {
+    sendMessageSchema,
+    sendBulkMessagesSchema,
+    historyQuerySchema,
+    syncQuerySchema,
+} from "../validations/message.validation.js";
+
 const router = Router();
-
-const sendMessageSchema = z.object({
-    conversationId: z.string().regex(/^[0-9a-fA-F]{24}$/),
-    content: z.string().trim().min(1).max(5000),
-    clientMessageId: z.string().uuid(),
-});
-
-const sendBulkMessagesSchema = z.object({
-    recipientIds: z
-        .array(z.string().regex(/^[0-9a-fA-F]{24}$/))
-        .min(1)
-        .max(50)
-        .refine(
-            (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
-            "Duplicate recipients are not allowed."
-        ),
-    content: z.string().trim().min(1).max(5000),
-    clientMessageId: z.string().uuid(),
-});
-
-const historyQuerySchema = z.object({
-    limit: z.coerce.number().int().min(1).max(100).default(50),
-    before: z.string().regex(/^[0-9a-fA-F]{24}$/).optional(),
-});
-
-const syncQuerySchema = z.object({
-    limit: z.coerce.number().int().min(1).max(100).default(50),
-    after: z.string().regex(/^[0-9a-fA-F]{24}$/).optional(),
-});
 
 // All message endpoints require authentication.
 router.use(verifyJWT);

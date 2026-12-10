@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { z } from "zod";
 
 import {
     registerUser,
@@ -17,55 +16,13 @@ import {
     refreshLimiter,
 } from "../middlewares/rateLimit.middleware.js";
 
+import {
+    registerSchema,
+    loginSchema,
+} from "../validations/auth.validation.js";
+
 const router = Router();
 
-
-// Password validation shared by registration and login.
-const passwordSchema = z
-    .string()
-    .min(8, "Password must contain at least 8 characters")
-    .refine(
-        (value) => Buffer.byteLength(value, "utf8") <= 72,
-        "Password is too long"
-    );
-
-
-// REGISTER VALIDATION
-const registerSchema = z.object({
-    username: z
-        .string()
-        .trim()
-        .min(3, "Username must contain at least 3 characters")
-        .max(24, "Username cannot exceed 24 characters")
-        .regex(
-            /^[a-zA-Z0-9_]+$/,
-            "Username can contain only letters, numbers, and underscores"
-        )
-        .transform((value) => value.toLowerCase()),
-
-    email: z
-        .string()
-        .trim()
-        .email("Enter a valid email address")
-        .transform((value) => value.toLowerCase()),
-
-    password: passwordSchema,
-});
-
-
-// LOGIN VALIDATION
-const loginSchema = z.object({
-    email: z
-        .string()
-        .trim()
-        .email("Enter a valid email address")
-        .transform((value) => value.toLowerCase()),
-
-    password: passwordSchema,
-});
-
-
-// REGISTER
 router.post(
     "/register",
     verifyOrigin,
@@ -74,8 +31,6 @@ router.post(
     registerUser
 );
 
-
-// LOGIN
 router.post(
     "/login",
     verifyOrigin,
@@ -84,8 +39,6 @@ router.post(
     loginUser
 );
 
-
-// REFRESH ACCESS TOKEN
 router.post(
     "/refresh-access-token",
     verifyOrigin,
@@ -93,8 +46,6 @@ router.post(
     refreshAccessToken
 );
 
-
-// LOGOUT
 router.post(
     "/logout",
     verifyOrigin,
