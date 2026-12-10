@@ -9,6 +9,7 @@ import { getConversations, createOrGetDirectConversation } from "../api/conversa
 import { clearAuth } from "../features/auth/authSlice";
 
 import ConversationList from "../features/chat/components/conversation/ConversationList.jsx";
+import MessageHistory from "../features/chat/components/chat/MessageHistory.jsx";
 
 const Chat = () => {
     const dispatch = useDispatch();
@@ -347,7 +348,12 @@ const Chat = () => {
 
                 {/* Selected conversation */}
                 {selectedConversation && (
-                    <section className="rounded-xl bg-white p-6 shadow-sm">
+                    <MessageHistory
+                        conversationId={selectedConversation._id}
+                        currentUserId={user?._id}
+                    />
+                )}
+                {/* <section className="rounded-xl bg-white p-6 shadow-sm">
                         <h2 className="text-xl font-semibold text-gray-900">
                             Conversation with{" "}
                             {getOtherParticipant(selectedConversation)?.username}
@@ -358,8 +364,7 @@ const Chat = () => {
                             and the message composer will be added in the next
                             stage.
                         </p>
-                    </section>
-                )}
+                    </section> */}
             </main>
         </div>
     );
