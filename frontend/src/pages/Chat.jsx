@@ -353,18 +353,6 @@ const Chat = () => {
                         currentUserId={user?._id}
                     />
                 )}
-                {/* <section className="rounded-xl bg-white p-6 shadow-sm">
-                        <h2 className="text-xl font-semibold text-gray-900">
-                            Conversation with{" "}
-                            {getOtherParticipant(selectedConversation)?.username}
-                        </h2>
-
-                        <p className="mt-2 text-sm text-gray-500">
-                            Conversation opened successfully. Message history
-                            and the message composer will be added in the next
-                            stage.
-                        </p>
-                    </section> */}
             </main>
         </div>
     );

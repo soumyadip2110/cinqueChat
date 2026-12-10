@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getConversationMessages } from "../../../api/message.api";
+import {
+    getConversationMessages,
+    sendMessage,
+} from "../../../api/message.api";
 
 const PAGE_SIZE = 50;
 
@@ -12,7 +15,7 @@ export const useConversationMessages = (conversationId) => {
     const [hasMore, setHasMore] = useState(false);
     const [nextCursor, setNextCursor] = useState(null);
 
-    // Helps ignore responses belonging to a previously selected conversation.
+    // Ignore responses belonging to a previously selected conversation.
     const requestVersion = useRef(0);
 
     const fetchLatestMessages = useCallback(async () => {
@@ -34,7 +37,7 @@ export const useConversationMessages = (conversationId) => {
 
             if (version !== requestVersion.current) return;
 
-            // The backend returns newest-first. The UI displays oldest-first.
+            // Backend returns newest-first; display oldest-first.
             setMessages([...data.messages].reverse());
             setHasMore(data.hasMore);
             setNextCursor(data.nextCursor);
@@ -78,7 +81,6 @@ export const useConversationMessages = (conversationId) => {
 
             if (version !== requestVersion.current) return false;
 
-            // Older pages also arrive newest-first, so reverse before prepending.
             const olderMessages = [...data.messages].reverse();
 
             setMessages((currentMessages) => {
@@ -113,6 +115,48 @@ export const useConversationMessages = (conversationId) => {
         }
     };
 
+    const sendTextMessage = useCallback(
+        async ({ content, clientMessageId }) => {
+            if (!conversationId) {
+                throw new Error("No conversation is selected.");
+            }
+
+            const version = requestVersion.current;
+
+            const sentMessage = await sendMessage({
+                conversationId,
+                content,
+                clientMessageId,
+            });
+
+            // Do not add a response to a different conversation's history.
+            if (version !== requestVersion.current) {
+                return sentMessage;
+            }
+
+            setMessages((currentMessages) => {
+                const alreadyExists = currentMessages.some(
+                    (message) =>
+                        message._id === sentMessage._id ||
+                        (
+                            message.clientMessageId &&
+                            message.clientMessageId ===
+                            sentMessage.clientMessageId
+                        )
+                );
+
+                if (alreadyExists) {
+                    return currentMessages;
+                }
+
+                return [...currentMessages, sentMessage];
+            });
+
+            return sentMessage;
+        },
+        [conversationId]
+    );
+
     return {
         messages,
         isLoading,
@@ -122,5 +166,6 @@ export const useConversationMessages = (conversationId) => {
         hasMore,
         fetchLatestMessages,
         loadOlderMessages,
+        sendTextMessage,
     };
 };
