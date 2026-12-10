@@ -403,6 +403,7 @@ const Chat = () => {
                     <MessageHistory
                         conversationId={selectedConversation._id}
                         currentUserId={user?._id}
+                        recipientId={getOtherParticipant(selectedConversation)?._id}
                         syncedMessages={
                             messagesByConversation[
                             String(selectedConversation._id)
@@ -410,6 +411,7 @@ const Chat = () => {
                         }
                     />
                 )}
+
             </main>
         </div>
     );
