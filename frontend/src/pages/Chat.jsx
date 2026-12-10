@@ -4,7 +4,11 @@ import { useNavigate } from "react-router-dom";
 
 import { logoutUser } from "../api/auth.api";
 import { searchUsers } from "../api/user.api";
+import { getConversations, createOrGetDirectConversation } from "../api/conversation.api";
+
 import { clearAuth } from "../features/auth/authSlice";
+
+import ConversationList from "../features/chat/components/conversation/ConversationList.jsx";
 
 const Chat = () => {
     const dispatch = useDispatch();
@@ -15,11 +19,53 @@ const Chat = () => {
     const [error, setError] = useState("");
     const [isLoggingOut, setIsLoggingOut] = useState(false);
 
+    // User search state
     const [query, setQuery] = useState("");
     const [users, setUsers] = useState([]);
     const [selectedUser, setSelectedUser] = useState(null);
     const [isSearching, setIsSearching] = useState(false);
     const [searchError, setSearchError] = useState("");
+
+    // Conversation state
+    const [conversations, setConversations] = useState([]);
+    const [selectedConversation, setSelectedConversation] = useState(null);
+    const [isLoadingConversations, setIsLoadingConversations] =
+        useState(true);
+    const [conversationError, setConversationError] = useState("");
+    const [isOpeningConversation, setIsOpeningConversation] =
+        useState(false);
+
+    // Fetch the current user's conversations when the page loads.
+    useEffect(() => {
+        let isMounted = true;
+
+        const loadConversations = async () => {
+            try {
+                const results = await getConversations();
+
+                if (isMounted) {
+                    setConversations(results);
+                }
+            } catch (error) {
+                if (isMounted) {
+                    setConversationError(
+                        error.response?.data?.message ||
+                        "Unable to load conversations. Please try again."
+                    );
+                }
+            } finally {
+                if (isMounted) {
+                    setIsLoadingConversations(false);
+                }
+            }
+        };
+
+        loadConversations();
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
 
     // Search users with debounce and cancel outdated requests.
     useEffect(() => {
@@ -89,6 +135,48 @@ const Chat = () => {
         setSelectedUser(selected);
     };
 
+    const handleOpenConversation = async () => {
+        if (!selectedUser) return;
+
+        setConversationError("");
+        setIsOpeningConversation(true);
+
+        try {
+            const conversation = await createOrGetDirectConversation(
+                selectedUser._id
+            );
+
+            // Add the conversation to the beginning of the list.
+            // Remove an existing copy to avoid duplicates.
+            setConversations((currentConversations) => [
+                conversation,
+                ...currentConversations.filter(
+                    (item) => item._id !== conversation._id
+                ),
+            ]);
+
+            setSelectedConversation(conversation);
+        } catch (error) {
+            setConversationError(
+                error.response?.data?.message ||
+                "Unable to open conversation. Please try again."
+            );
+        } finally {
+            setIsOpeningConversation(false);
+        }
+    };
+
+    const handleSelectConversation = (conversation) => {
+        setSelectedConversation(conversation);
+        setConversationError("");
+    };
+
+    const getOtherParticipant = (conversation) => {
+        return conversation?.participants.find(
+            (participant) => participant._id !== user?._id
+        );
+    };
+
     return (
         <div className="min-h-screen bg-gray-100">
             {/* Header */}
@@ -113,8 +201,27 @@ const Chat = () => {
             </header>
 
             {/* Main content */}
-            <main className="mx-auto max-w-3xl px-4 py-10">
-                <div className="rounded-xl bg-white p-6 shadow-sm">
+            <main className="mx-auto max-w-3xl space-y-6 px-4 py-10">
+                {/* Conversations */}
+                <section className="rounded-xl bg-white p-6 shadow-sm">
+                    <h2 className="text-xl font-semibold text-gray-900">
+                        Conversations
+                    </h2>
+
+                    <div className="mt-4">
+                        <ConversationList
+                            conversations={conversations}
+                            currentUserId={user?._id}
+                            selectedConversationId={selectedConversation?._id}
+                            onSelectConversation={handleSelectConversation}
+                            isLoading={isLoadingConversations}
+                            error={conversationError}
+                        />
+                    </div>
+                </section>
+
+                {/* User search */}
+                <section className="rounded-xl bg-white p-6 shadow-sm">
                     <h2 className="text-2xl font-semibold text-gray-900">
                         Welcome, {user?.username}!
                     </h2>
@@ -123,7 +230,6 @@ const Chat = () => {
                         Search for people to start a conversation.
                     </p>
 
-                    {/* User search */}
                     <div className="mt-8">
                         <label
                             htmlFor="user-search"
@@ -179,8 +285,8 @@ const Chat = () => {
                                             handleSelectUser(searchedUser)
                                         }
                                         className={`flex w-full items-center justify-between px-4 py-3 text-left transition hover:bg-gray-50 ${selectedUser?._id === searchedUser._id
-                                                ? "bg-blue-50"
-                                                : ""
+                                            ? "bg-blue-50"
+                                            : ""
                                             }`}
                                     >
                                         <div>
@@ -219,10 +325,16 @@ const Chat = () => {
                                 {selectedUser.email}
                             </p>
 
-                            <p className="mt-3 text-xs text-blue-700">
-                                Conversation creation will be added in the
-                                next step.
-                            </p>
+                            <button
+                                type="button"
+                                onClick={handleOpenConversation}
+                                disabled={isOpeningConversation}
+                                className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                                {isOpeningConversation
+                                    ? "Opening conversation..."
+                                    : "Open conversation"}
+                            </button>
                         </div>
                     )}
 
@@ -231,7 +343,23 @@ const Chat = () => {
                             {error}
                         </p>
                     )}
-                </div>
+                </section>
+
+                {/* Selected conversation */}
+                {selectedConversation && (
+                    <section className="rounded-xl bg-white p-6 shadow-sm">
+                        <h2 className="text-xl font-semibold text-gray-900">
+                            Conversation with{" "}
+                            {getOtherParticipant(selectedConversation)?.username}
+                        </h2>
+
+                        <p className="mt-2 text-sm text-gray-500">
+                            Conversation opened successfully. Message history
+                            and the message composer will be added in the next
+                            stage.
+                        </p>
+                    </section>
+                )}
             </main>
         </div>
     );
