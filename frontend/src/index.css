@@ -2,9 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-	margin: 0;
-	min-width: 320px;
-	min-height: 100vh;
-	font-family: Arial, Helvetica, sans-serif;
+@layer base {
+
+	html,
+	body,
+	#root {
+		min-height: 100%;
+	}
+
+	body {
+		@apply m-0 min-w-[320px] bg-slate-100 font-sans antialiased;
+	}
+
+	button,
+	input,
+	textarea {
+		font: inherit;
+	}
 }

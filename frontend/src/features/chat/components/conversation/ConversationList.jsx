@@ -1,5 +1,16 @@
+import { MessageCircle } from "lucide-react";
+
+const getInitials = (name = "") => {
+    return name
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() || "")
+        .join("");
+};
+
 const ConversationList = ({
-    conversations,
+    conversations = [],
     currentUserId,
     selectedConversationId,
     onSelectConversation,
@@ -8,57 +19,118 @@ const ConversationList = ({
 }) => {
     if (isLoading) {
         return (
-            <p className="py-4 text-center text-sm text-gray-500">
-                Loading conversations...
-            </p>
+            <div className="space-y-2 px-1 py-2">
+                {Array.from({ length: 5 }).map((_, index) => (
+                    <div
+                        key={index}
+                        className="flex animate-pulse items-center gap-3 rounded-xl p-3"
+                    >
+                        <div className="h-11 w-11 shrink-0 rounded-full bg-slate-100" />
+                        <div className="min-w-0 flex-1 space-y-2">
+                            <div className="h-3 w-2/3 rounded bg-slate-100" />
+                            <div className="h-2.5 w-1/2 rounded bg-slate-100" />
+                        </div>
+                    </div>
+                ))}
+            </div>
         );
     }
 
     if (error) {
         return (
-            <p className="py-4 text-sm text-red-600">
-                {error}
-            </p>
+            <div className="mx-1 rounded-xl bg-red-50 px-4 py-5 text-center">
+                <p className="text-sm font-medium text-red-700">
+                    Unable to load conversations
+                </p>
+                <p className="mt-1 text-xs leading-5 text-red-600">
+                    {error}
+                </p>
+            </div>
         );
     }
 
     if (conversations.length === 0) {
         return (
-            <p className="py-4 text-sm text-gray-500">
-                No conversations yet. Search for someone to start one.
-            </p>
+            <div className="px-4 py-12 text-center">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                    <MessageCircle size={25} strokeWidth={1.7} />
+                </div>
+
+                <p className="mt-4 text-sm font-semibold text-slate-700">
+                    No conversations yet
+                </p>
+
+                <p className="mx-auto mt-1 max-w-[220px] text-xs leading-5 text-slate-400">
+                    Search for someone above to start your first conversation.
+                </p>
+            </div>
         );
     }
 
     return (
-        <div className="divide-y divide-gray-100 rounded-lg border">
+        <div className="space-y-1">
             {conversations.map((conversation) => {
-                const otherParticipant = conversation.participants.find(
-                    (participant) => participant._id !== currentUserId
+                const otherParticipant = conversation.participants?.find(
+                    (participant) =>
+                        String(participant?._id || participant) !==
+                        String(currentUserId)
                 );
 
-                if (!otherParticipant) return null;
+                if (!otherParticipant || typeof otherParticipant !== "object") {
+                    return null;
+                }
 
                 const isSelected =
                     conversation._id === selectedConversationId;
+
+                const lastMessage =
+                    typeof conversation.lastMessage === "string"
+                        ? conversation.lastMessage
+                        : conversation.lastMessage?.content;
 
                 return (
                     <button
                         key={conversation._id}
                         type="button"
                         onClick={() => onSelectConversation(conversation)}
-                        className={`w-full rounded-lg px-4 py-3 text-left transition ${isSelected
-                            ? "bg-blue-50"
-                            : "hover:bg-gray-50"
+                        className={`flex w-full items-center gap-3 rounded-xl p-3 text-left transition ${isSelected
+                                ? "bg-blue-50"
+                                : "hover:bg-slate-50"
                             }`}
                     >
-                        <p className="font-medium text-gray-900">
-                            {otherParticipant.username}
-                        </p>
+                        {/* Avatar */}
+                        <div
+                            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${isSelected
+                                    ? "bg-blue-100 text-blue-700"
+                                    : "bg-slate-100 text-slate-600"
+                                }`}
+                        >
+                            {getInitials(otherParticipant.username)}
+                        </div>
 
-                        <p className="mt-1 text-sm text-gray-500">
-                            {otherParticipant.email}
-                        </p>
+                        {/* Conversation details */}
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                                <p
+                                    className={`truncate text-sm ${isSelected
+                                            ? "font-semibold text-blue-900"
+                                            : "font-semibold text-slate-800"
+                                        }`}
+                                >
+                                    {otherParticipant.username}
+                                </p>
+                            </div>
+
+                            <p className="mt-1 truncate text-xs text-slate-500">
+                                {lastMessage ||
+                                    otherParticipant.email ||
+                                    "Start a conversation"}
+                            </p>
+                        </div>
+
+                        {isSelected && (
+                            <div className="h-2 w-2 shrink-0 rounded-full bg-blue-600" />
+                        )}
                     </button>
                 );
             })}

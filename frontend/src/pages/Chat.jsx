@@ -1,17 +1,44 @@
 import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
+import {
+    ArrowLeft,
+    LogOut,
+    MessageCircle,
+    Plus,
+    RefreshCw,
+    Search,
+    X,
+} from "lucide-react";
 
 import { logoutUser } from "../api/auth.api";
 import { searchUsers } from "../api/user.api";
-import { getConversations, createOrGetDirectConversation } from "../api/conversation.api";
+import {
+    getConversations,
+    createOrGetDirectConversation,
+} from "../api/conversation.api";
 
 import { usePendingMessageSync } from "../features/chat/hooks/usePendingMessageSync";
-
 import { clearAuth } from "../features/auth/authSlice";
 
 import ConversationList from "../features/chat/components/conversation/ConversationList.jsx";
 import MessageHistory from "../features/chat/components/chat/MessageHistory.jsx";
+
+const getInitials = (name = "") => {
+    return name
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() || "")
+        .join("");
+};
+
+const getOtherParticipant = (conversation, currentUserId) => {
+    return conversation?.participants?.find(
+        (participant) =>
+            String(participant?._id || participant) !== String(currentUserId)
+    );
+};
 
 const Chat = () => {
     const dispatch = useDispatch();
@@ -28,8 +55,8 @@ const Chat = () => {
         retryFailedDeliveries,
     } = usePendingMessageSync();
 
-    const [error, setError] = useState("");
     const [isLoggingOut, setIsLoggingOut] = useState(false);
+    const [logoutError, setLogoutError] = useState("");
 
     // User search state
     const [query, setQuery] = useState("");
@@ -41,13 +68,12 @@ const Chat = () => {
     // Conversation state
     const [conversations, setConversations] = useState([]);
     const [selectedConversation, setSelectedConversation] = useState(null);
-    const [isLoadingConversations, setIsLoadingConversations] =
-        useState(true);
+    const [isLoadingConversations, setIsLoadingConversations] = useState(true);
     const [conversationError, setConversationError] = useState("");
-    const [isOpeningConversation, setIsOpeningConversation] =
-        useState(false);
+    const [actionError, setActionError] = useState("");
+    const [isOpeningConversation, setIsOpeningConversation] = useState(false);
 
-    // Fetch the current user's conversations when the page loads.
+    // Load conversations when the page mounts.
     useEffect(() => {
         let isMounted = true;
 
@@ -125,7 +151,7 @@ const Chat = () => {
     }, [query]);
 
     const handleLogout = async () => {
-        setError("");
+        setLogoutError("");
         setIsLoggingOut(true);
 
         try {
@@ -134,7 +160,7 @@ const Chat = () => {
             dispatch(clearAuth());
             navigate("/login", { replace: true });
         } catch (error) {
-            setError(
+            setLogoutError(
                 error.response?.data?.message ||
                 "Logout failed. Please try again."
             );
@@ -143,14 +169,15 @@ const Chat = () => {
         }
     };
 
-    const handleSelectUser = (selected) => {
-        setSelectedUser(selected);
+    const handleSelectUser = (searchedUser) => {
+        setSelectedUser(searchedUser);
+        setActionError("");
     };
 
     const handleOpenConversation = async () => {
         if (!selectedUser) return;
 
-        setConversationError("");
+        setActionError("");
         setIsOpeningConversation(true);
 
         try {
@@ -158,8 +185,6 @@ const Chat = () => {
                 selectedUser._id
             );
 
-            // Add the conversation to the beginning of the list.
-            // Remove an existing copy to avoid duplicates.
             setConversations((currentConversations) => [
                 conversation,
                 ...currentConversations.filter(
@@ -168,8 +193,10 @@ const Chat = () => {
             ]);
 
             setSelectedConversation(conversation);
+            setSelectedUser(null);
+            setQuery("");
         } catch (error) {
-            setConversationError(
+            setActionError(
                 error.response?.data?.message ||
                 "Unable to open conversation. Please try again."
             );
@@ -180,238 +207,405 @@ const Chat = () => {
 
     const handleSelectConversation = (conversation) => {
         setSelectedConversation(conversation);
-        setConversationError("");
+        setActionError("");
     };
 
-    const getOtherParticipant = (conversation) => {
-        return conversation?.participants.find(
-            (participant) => participant._id !== user?._id
-        );
+    const handleBackToConversations = () => {
+        setSelectedConversation(null);
     };
+
+    const selectedParticipant = getOtherParticipant(
+        selectedConversation,
+        user?._id
+    );
+
+    const isSearchingForUsers = query.trim().length >= 2;
 
     return (
-        <div className="min-h-screen bg-gray-100">
-            {/* Header */}
-            <header className="flex items-center justify-between border-b bg-white px-6 py-4">
-                <h1 className="text-xl font-bold text-gray-900">
-                    cinqueChat
-                </h1>
+        <div className="flex h-screen min-h-[500px] flex-col overflow-hidden bg-slate-100 text-slate-800">
 
-                <div className="flex items-center gap-4">
-                    <span className="hidden text-sm text-gray-600 sm:block">
-                        {user?.username}
-                    </span>
+            {/* Application header */}
+            <header className="z-20 flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
+                <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white">
+                        <MessageCircle size={21} />
+                    </div>
+
+                    <div>
+                        <h1 className="text-lg font-bold tracking-tight text-slate-900">
+                            cinqueChat
+                        </h1>
+                        <p className="hidden text-xs text-slate-500 sm:block">
+                            Stay connected
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex items-center gap-3 sm:gap-4">
+                    <div className="hidden text-right sm:block">
+                        <p className="text-sm font-semibold text-slate-800">
+                            {user?.username}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                            Online
+                        </p>
+                    </div>
+
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-100 text-sm font-semibold text-blue-700">
+                        {getInitials(user?.username)}
+                    </div>
 
                     <button
+                        type="button"
                         onClick={handleLogout}
                         disabled={isLoggingOut}
-                        className="rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white hover:bg-red-600 disabled:opacity-60"
+                        title="Logout"
+                        aria-label="Logout"
+                        className="flex h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                        {isLoggingOut ? "Logging out..." : "Logout"}
+                        <LogOut size={16} />
+                        <span className="hidden sm:inline">
+                            {isLoggingOut ? "Logging out..." : "Logout"}
+                        </span>
                     </button>
                 </div>
             </header>
 
-            {/* Main content */}
-            <main className="mx-auto max-w-3xl space-y-6 px-4 py-10">
-                {(isSyncing || syncError || failedDeliveryIds.length > 0) && (
-                    <section className="rounded-lg bg-white p-4 shadow-sm">
-                        {isSyncing && (
-                            <p className="text-sm text-gray-500">
-                                Synchronizing pending messages...
-                            </p>
-                        )}
+            {/* Main application area */}
+            <main className="flex min-h-0 flex-1 p-0 sm:p-3 lg:p-4">
+                <div className="mx-auto flex min-h-0 w-full max-w-[1600px] overflow-hidden bg-white sm:rounded-2xl sm:border sm:border-slate-200 sm:shadow-sm">
 
-                        {syncError && (
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <p className="text-sm text-red-600">{syncError}</p>
-
-                                <button
-                                    type="button"
-                                    onClick={syncNow}
-                                    disabled={isSyncing}
-                                    className="text-sm font-medium text-blue-600 underline disabled:opacity-50"
-                                >
-                                    Retry sync
-                                </button>
+                    {/* Sidebar */}
+                    <aside
+                        className={`${selectedConversation ? "hidden md:flex" : "flex"
+                            } w-full shrink-0 flex-col border-r border-slate-200 md:w-[320px] lg:w-[360px] xl:w-[390px]`}
+                    >
+                        {/* Sidebar heading */}
+                        <div className="flex shrink-0 items-center justify-between px-5 pb-4 pt-5">
+                            <div>
+                                <h2 className="text-xl font-bold text-slate-900">
+                                    Messages
+                                </h2>
+                                <p className="mt-1 text-sm text-slate-500">
+                                    Your conversations
+                                </p>
                             </div>
-                        )}
 
-                        {failedDeliveryIds.length > 0 && (
-                            <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-                                <p className="text-sm text-red-600">
-                                    {failedDeliveryIds.length} message delivery acknowledgement(s) failed.
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                                <MessageCircle size={19} />
+                            </div>
+                        </div>
+
+                        {/* Search input */}
+                        <div className="shrink-0 px-4 pb-4">
+                            <div className="relative">
+                                <Search
+                                    size={18}
+                                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                                />
+
+                                <input
+                                    type="text"
+                                    value={query}
+                                    onChange={(event) =>
+                                        setQuery(event.target.value)
+                                    }
+                                    placeholder="Search people..."
+                                    aria-label="Search people"
+                                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-10 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50"
+                                />
+
+                                {query && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setQuery("")}
+                                        aria-label="Clear search"
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-700"
+                                    >
+                                        <X size={17} />
+                                    </button>
+                                )}
+                            </div>
+
+                            {isSearchingForUsers && (
+                                <p className="mt-2 text-xs text-slate-400">
+                                    Search results
+                                </p>
+                            )}
+                        </div>
+
+                        {/* Sidebar content */}
+                        <div className="min-h-0 flex-1 overflow-y-auto">
+                            {isSearchingForUsers ? (
+                                <div className="px-3 pb-4">
+                                    {isSearching && (
+                                        <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
+                                            <RefreshCw
+                                                size={16}
+                                                className="animate-spin"
+                                            />
+                                            Searching...
+                                        </div>
+                                    )}
+
+                                    {searchError && (
+                                        <p className="rounded-xl bg-red-50 p-3 text-sm text-red-600">
+                                            {searchError}
+                                        </p>
+                                    )}
+
+                                    {!isSearching &&
+                                        !searchError &&
+                                        users.length === 0 && (
+                                            <div className="px-4 py-10 text-center">
+                                                <Search
+                                                    size={25}
+                                                    className="mx-auto text-slate-300"
+                                                />
+                                                <p className="mt-3 text-sm font-medium text-slate-700">
+                                                    No users found
+                                                </p>
+                                                <p className="mt-1 text-xs text-slate-400">
+                                                    Try another username or email.
+                                                </p>
+                                            </div>
+                                        )}
+
+                                    {users.map((searchedUser) => {
+                                        const isSelected =
+                                            selectedUser?._id === searchedUser._id;
+
+                                        return (
+                                            <button
+                                                key={searchedUser._id}
+                                                type="button"
+                                                onClick={() =>
+                                                    handleSelectUser(searchedUser)
+                                                }
+                                                className={`mb-1 flex w-full items-center gap-3 rounded-xl p-3 text-left transition ${isSelected
+                                                    ? "bg-blue-50 ring-1 ring-blue-100"
+                                                    : "hover:bg-slate-50"
+                                                    }`}
+                                            >
+                                                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 font-semibold text-slate-600">
+                                                    {getInitials(searchedUser.username)}
+                                                </div>
+
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="truncate text-sm font-semibold text-slate-800">
+                                                        {searchedUser.username}
+                                                    </p>
+                                                    <p className="mt-1 truncate text-xs text-slate-500">
+                                                        {searchedUser.email}
+                                                    </p>
+                                                </div>
+
+                                                {isSelected && (
+                                                    <span className="text-xs font-semibold text-blue-600">
+                                                        Selected
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+
+                                    {selectedUser && (
+                                        <div className="sticky bottom-0 mt-3 border-t border-slate-100 bg-white p-3">
+                                            <button
+                                                type="button"
+                                                onClick={handleOpenConversation}
+                                                disabled={isOpeningConversation}
+                                                className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                                            >
+                                                {isOpeningConversation ? (
+                                                    <>
+                                                        <RefreshCw
+                                                            size={16}
+                                                            className="animate-spin"
+                                                        />
+                                                        Opening conversation...
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Plus size={17} />
+                                                        Start conversation
+                                                    </>
+                                                )}
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            ) : (
+                                <div className="px-3 pb-4">
+                                    <div className="mb-2 flex items-center justify-between px-2">
+                                        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                            Recent conversations
+                                        </h3>
+                                        <span className="text-xs text-slate-400">
+                                            {conversations.length}
+                                        </span>
+                                    </div>
+
+                                    <ConversationList
+                                        conversations={conversations}
+                                        currentUserId={user?._id}
+                                        selectedConversationId={
+                                            selectedConversation?._id
+                                        }
+                                        onSelectConversation={
+                                            handleSelectConversation
+                                        }
+                                        isLoading={isLoadingConversations}
+                                        error={conversationError}
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Sidebar footer */}
+                        <div className="shrink-0 border-t border-slate-100 px-5 py-3">
+                            <p className="text-center text-xs text-slate-400">
+                                cinqueChat
+                            </p>
+                        </div>
+                    </aside>
+
+                    {/* Chat panel */}
+                    <section
+                        className={`${selectedConversation ? "flex" : "hidden md:flex"
+                            } min-w-0 flex-1 flex-col bg-slate-50`}
+                    >
+                        {selectedConversation ? (
+                            <>
+                                {/* Conversation header */}
+                                <div className="flex h-[72px] shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-3 sm:px-5">
+                                    <button
+                                        type="button"
+                                        onClick={handleBackToConversations}
+                                        aria-label="Back to conversations"
+                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 md:hidden"
+                                    >
+                                        <ArrowLeft size={20} />
+                                    </button>
+
+                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 font-semibold text-blue-700">
+                                        {getInitials(
+                                            selectedParticipant?.username
+                                        )}
+                                    </div>
+
+                                    <div className="min-w-0 flex-1">
+                                        <h2 className="truncate text-sm font-semibold text-slate-900 sm:text-base">
+                                            {selectedParticipant?.username ||
+                                                "Conversation"}
+                                        </h2>
+                                        <p className="mt-0.5 text-xs text-slate-500">
+                                            Direct conversation
+                                        </p>
+                                    </div>
+                                </div>
+
+                                {/* Sync and action status */}
+                                {(isSyncing ||
+                                    syncError ||
+                                    failedDeliveryIds.length > 0 ||
+                                    actionError ||
+                                    logoutError) && (
+                                        <div className="shrink-0 space-y-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-5">
+                                            {isSyncing && (
+                                                <p className="flex items-center gap-2 text-xs text-slate-500">
+                                                    <RefreshCw
+                                                        size={14}
+                                                        className="animate-spin"
+                                                    />
+                                                    Synchronizing pending messages...
+                                                </p>
+                                            )}
+
+                                            {syncError && (
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <p className="text-xs text-red-600">
+                                                        {syncError}
+                                                    </p>
+                                                    <button
+                                                        type="button"
+                                                        onClick={syncNow}
+                                                        disabled={isSyncing}
+                                                        className="text-xs font-semibold text-blue-600 hover:text-blue-700 disabled:opacity-50"
+                                                    >
+                                                        Retry sync
+                                                    </button>
+                                                </div>
+                                            )}
+
+                                            {failedDeliveryIds.length > 0 && (
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <p className="text-xs text-red-600">
+                                                        {failedDeliveryIds.length} delivery acknowledgement(s) failed.
+                                                    </p>
+                                                    <button
+                                                        type="button"
+                                                        onClick={retryFailedDeliveries}
+                                                        className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+                                                    >
+                                                        Retry acknowledgements
+                                                    </button>
+                                                </div>
+                                            )}
+
+                                            {actionError && (
+                                                <p className="text-xs text-red-600">
+                                                    {actionError}
+                                                </p>
+                                            )}
+
+                                            {logoutError && (
+                                                <p className="text-xs text-red-600">
+                                                    {logoutError}
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
+
+                                {/* Message history and composer */}
+                                <div className="flex min-h-0 flex-1 flex-col">
+                                    <MessageHistory
+                                        key={selectedConversation._id}
+                                        conversationId={selectedConversation._id}
+                                        currentUserId={user?._id}
+                                        recipientId={selectedParticipant?._id}
+                                        syncedMessages={
+                                            messagesByConversation[
+                                            String(selectedConversation._id)
+                                            ] || []
+                                        }
+                                    />
+                                </div>
+                            </>
+                        ) : (
+                            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+                                <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-blue-50 text-blue-500">
+                                    <MessageCircle size={36} strokeWidth={1.6} />
+                                </div>
+
+                                <h2 className="mt-6 text-xl font-semibold text-slate-800">
+                                    Welcome to cinqueChat
+                                </h2>
+
+                                <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
+                                    Select a conversation to start messaging,
+                                    or search for someone to begin a new
+                                    conversation.
                                 </p>
 
-                                <button
-                                    type="button"
-                                    onClick={retryFailedDeliveries}
-                                    className="text-sm font-medium text-blue-600 underline"
-                                >
-                                    Retry acknowledgements
-                                </button>
+                                <div className="mt-6 hidden items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs text-slate-400 md:flex">
+                                    <MessageCircle size={14} />
+                                    Your conversations appear here
+                                </div>
                             </div>
                         )}
                     </section>
-                )}
-
-                {/* Conversations */}
-                <section className="rounded-xl bg-white p-6 shadow-sm">
-                    <h2 className="text-xl font-semibold text-gray-900">
-                        Conversations
-                    </h2>
-
-                    <div className="mt-4">
-                        <ConversationList
-                            conversations={conversations}
-                            currentUserId={user?._id}
-                            selectedConversationId={selectedConversation?._id}
-                            onSelectConversation={handleSelectConversation}
-                            isLoading={isLoadingConversations}
-                            error={conversationError}
-                        />
-                    </div>
-                </section>
-
-                {/* User search */}
-                <section className="rounded-xl bg-white p-6 shadow-sm">
-                    <h2 className="text-2xl font-semibold text-gray-900">
-                        Welcome, {user?.username}!
-                    </h2>
-
-                    <p className="mt-2 text-sm text-gray-500">
-                        Search for people to start a conversation.
-                    </p>
-
-                    <div className="mt-8">
-                        <label
-                            htmlFor="user-search"
-                            className="mb-2 block text-sm font-medium text-gray-700"
-                        >
-                            Search users
-                        </label>
-
-                        <input
-                            id="user-search"
-                            type="text"
-                            value={query}
-                            onChange={(event) => setQuery(event.target.value)}
-                            placeholder="Search by username or email..."
-                            className="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                        />
-
-                        <p className="mt-2 text-xs text-gray-400">
-                            Enter at least 2 characters to search.
-                        </p>
-                    </div>
-
-                    {/* Search results */}
-                    <div className="mt-6">
-                        {isSearching && (
-                            <p className="py-4 text-center text-sm text-gray-500">
-                                Searching users...
-                            </p>
-                        )}
-
-                        {searchError && (
-                            <p className="py-4 text-center text-sm text-red-600">
-                                {searchError}
-                            </p>
-                        )}
-
-                        {!isSearching &&
-                            !searchError &&
-                            query.trim().length >= 2 &&
-                            users.length === 0 && (
-                                <p className="py-4 text-center text-sm text-gray-500">
-                                    No users found.
-                                </p>
-                            )}
-
-                        {users.length > 0 && (
-                            <div className="divide-y divide-gray-100 rounded-lg border">
-                                {users.map((searchedUser) => (
-                                    <button
-                                        key={searchedUser._id}
-                                        type="button"
-                                        onClick={() =>
-                                            handleSelectUser(searchedUser)
-                                        }
-                                        className={`flex w-full items-center justify-between px-4 py-3 text-left transition hover:bg-gray-50 ${selectedUser?._id === searchedUser._id
-                                            ? "bg-blue-50"
-                                            : ""
-                                            }`}
-                                    >
-                                        <div>
-                                            <p className="font-medium text-gray-900">
-                                                {searchedUser.username}
-                                            </p>
-
-                                            <p className="mt-1 text-sm text-gray-500">
-                                                {searchedUser.email}
-                                            </p>
-                                        </div>
-
-                                        {selectedUser?._id === searchedUser._id && (
-                                            <span className="text-sm font-medium text-blue-600">
-                                                Selected
-                                            </span>
-                                        )}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Selected user */}
-                    {selectedUser && (
-                        <div className="mt-6 rounded-lg border border-blue-200 bg-blue-50 p-4">
-                            <p className="text-sm text-gray-600">
-                                Selected user
-                            </p>
-
-                            <p className="mt-1 font-semibold text-gray-900">
-                                {selectedUser.username}
-                            </p>
-
-                            <p className="text-sm text-gray-500">
-                                {selectedUser.email}
-                            </p>
-
-                            <button
-                                type="button"
-                                onClick={handleOpenConversation}
-                                disabled={isOpeningConversation}
-                                className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                                {isOpeningConversation
-                                    ? "Opening conversation..."
-                                    : "Open conversation"}
-                            </button>
-                        </div>
-                    )}
-
-                    {error && (
-                        <p className="mt-6 text-sm text-red-600">
-                            {error}
-                        </p>
-                    )}
-                </section>
-
-                {/* Selected conversation */}
-                {selectedConversation && (
-                    <MessageHistory
-                        conversationId={selectedConversation._id}
-                        currentUserId={user?._id}
-                        recipientId={getOtherParticipant(selectedConversation)?._id}
-                        syncedMessages={
-                            messagesByConversation[
-                            String(selectedConversation._id)
-                            ] || []
-                        }
-                    />
-                )}
-
+                </div>
             </main>
         </div>
     );
