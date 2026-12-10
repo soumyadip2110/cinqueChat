@@ -1,9 +1,59 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+    ArrowDown,
+    Check,
+    CheckCheck,
+    RefreshCw,
+} from "lucide-react";
 
 import { useConversationMessages } from "../../hooks/useConversationMessages";
 import { useMessageReadReceipts } from "../../hooks/useMessageReadReceipts";
 
 import MessageComposer from "./MessageComposer";
+
+const BOTTOM_THRESHOLD = 100;
+
+const formatMessageTime = (date) => {
+    return new Date(date).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+};
+
+const formatMessageDate = (date) => {
+    const messageDate = new Date(date);
+    const today = new Date();
+    const yesterday = new Date();
+
+    yesterday.setDate(today.getDate() - 1);
+
+    const isSameDay = (first, second) =>
+        first.getFullYear() === second.getFullYear() &&
+        first.getMonth() === second.getMonth() &&
+        first.getDate() === second.getDate();
+
+    if (isSameDay(messageDate, today)) return "Today";
+    if (isSameDay(messageDate, yesterday)) return "Yesterday";
+
+    return messageDate.toLocaleDateString([], {
+        day: "numeric",
+        month: "long",
+        year:
+            messageDate.getFullYear() !== today.getFullYear()
+                ? "numeric"
+                : undefined,
+    });
+};
+
+const isNearBottom = (container) => {
+    if (!container) return true;
+
+    return (
+        container.scrollHeight -
+        container.scrollTop -
+        container.clientHeight
+    ) <= BOTTOM_THRESHOLD;
+};
 
 const MessageHistory = ({
     conversationId,
@@ -26,16 +76,20 @@ const MessageHistory = ({
     const messagesContainerRef = useRef(null);
     const shouldScrollToBottom = useRef(true);
     const previousScrollPosition = useRef(null);
+    const wasNearBottom = useRef(true);
     const previousConversationId = useRef(conversationId);
 
-    // Reset scroll tracking when the selected conversation changes.
+    const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+
+    // Reset scroll tracking when the conversation changes.
     if (previousConversationId.current !== conversationId) {
         previousConversationId.current = conversationId;
         shouldScrollToBottom.current = true;
         previousScrollPosition.current = null;
+        wasNearBottom.current = true;
     }
 
-    // Merge history messages with messages received through pending sync.
+    // Merge API history with messages received through pending sync.
     const displayedMessages = useMemo(() => {
         const messageMap = new Map();
 
@@ -75,7 +129,8 @@ const MessageHistory = ({
         currentUserId,
     });
 
-    // Preserve the user's scroll position when older messages are loaded.
+    // Scroll to bottom when appropriate, or preserve position when
+    // older messages are prepended.
     useLayoutEffect(() => {
         const container = messagesContainerRef.current;
 
@@ -84,20 +139,56 @@ const MessageHistory = ({
         if (shouldScrollToBottom.current) {
             container.scrollTop = container.scrollHeight;
             shouldScrollToBottom.current = false;
-        } else if (previousScrollPosition.current) {
+            wasNearBottom.current = true;
+            setShowScrollToBottom(false);
+            return;
+        }
+
+        if (previousScrollPosition.current) {
             const { height, top } = previousScrollPosition.current;
 
             container.scrollTop =
                 top + (container.scrollHeight - height);
 
             previousScrollPosition.current = null;
+            return;
+        }
+
+        if (wasNearBottom.current) {
+            container.scrollTop = container.scrollHeight;
+            setShowScrollToBottom(false);
+        } else {
+            setShowScrollToBottom(!isNearBottom(container));
         }
     }, [displayedMessages, isLoading]);
+
+    const handleScroll = () => {
+        const container = messagesContainerRef.current;
+
+        if (!container) return;
+
+        wasNearBottom.current = isNearBottom(container);
+        setShowScrollToBottom(!wasNearBottom.current);
+    };
+
+    const handleScrollToBottom = () => {
+        const container = messagesContainerRef.current;
+
+        if (!container) return;
+
+        container.scrollTo({
+            top: container.scrollHeight,
+            behavior: "smooth",
+        });
+
+        wasNearBottom.current = true;
+        setShowScrollToBottom(false);
+    };
 
     const handleLoadOlder = async () => {
         const container = messagesContainerRef.current;
 
-        if (!container) return;
+        if (!container || isLoadingOlder) return;
 
         previousScrollPosition.current = {
             height: container.scrollHeight,
@@ -112,7 +203,7 @@ const MessageHistory = ({
     };
 
     const getMessageStatus = (message) => {
-        if (!recipientId) return "Sent";
+        if (!recipientId) return "sent";
 
         const statuses =
             deliveryStatusesByMessage[message._id] ||
@@ -125,64 +216,88 @@ const MessageHistory = ({
                 String(recipientId)
         );
 
-        if (recipientDelivery?.status === "read") {
-            return "Read";
-        }
+        if (recipientDelivery?.status === "read") return "read";
+        if (recipientDelivery?.status === "delivered") return "delivered";
 
-        if (recipientDelivery?.status === "delivered") {
-            return "Delivered";
-        }
-
-        return "Sent";
+        return "sent";
     };
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 flex-1 flex-col">
+
+            {/* Message list */}
             <div
                 ref={messagesContainerRef}
-                className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+                onScroll={handleScroll}
+                className="min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-5"
             >
                 {isLoading ? (
-                    <div className="flex h-full items-center justify-center">
-                        <p className="text-gray-500">
+                    <div className="flex h-full flex-col items-center justify-center gap-3">
+                        <RefreshCw
+                            size={22}
+                            className="animate-spin text-blue-500"
+                        />
+                        <p className="text-sm text-slate-500">
                             Loading messages...
                         </p>
                     </div>
                 ) : error ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-3">
-                        <p className="text-red-500">{error}</p>
+                    <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+                        <p className="text-sm text-red-600">{error}</p>
 
                         <button
                             type="button"
                             onClick={fetchLatestMessages}
-                            className="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+                            className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
                         >
-                            Retry
+                            Try again
                         </button>
+                    </div>
+                ) : displayedMessages.length === 0 ? (
+                    <div className="flex h-full flex-col items-center justify-center px-5 text-center">
+                        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white text-2xl shadow-sm ring-1 ring-slate-200">
+                            👋
+                        </div>
+
+                        <h3 className="mt-4 text-base font-semibold text-slate-800">
+                            Start a conversation
+                        </h3>
+
+                        <p className="mt-1 max-w-xs text-sm leading-6 text-slate-500">
+                            Send your first message and start chatting.
+                        </p>
                     </div>
                 ) : (
                     <>
+                        {/* Load older messages */}
                         {hasMore && (
-                            <div className="mb-4 flex flex-col items-center gap-2">
+                            <div className="mb-6 flex flex-col items-center gap-2">
                                 <button
                                     type="button"
                                     onClick={handleLoadOlder}
                                     disabled={isLoadingOlder}
-                                    className="rounded bg-gray-200 px-4 py-2 text-sm hover:bg-gray-300 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
+                                    {isLoadingOlder && (
+                                        <RefreshCw
+                                            size={13}
+                                            className="animate-spin"
+                                        />
+                                    )}
+
                                     {isLoadingOlder
-                                        ? "Loading..."
+                                        ? "Loading older messages..."
                                         : "Load older messages"}
                                 </button>
 
                                 {olderError && (
-                                    <div className="flex items-center gap-2 text-sm text-red-500">
+                                    <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-red-600">
                                         <span>{olderError}</span>
 
                                         <button
                                             type="button"
                                             onClick={handleLoadOlder}
-                                            className="underline"
+                                            className="font-semibold underline"
                                         >
                                             Retry
                                         </button>
@@ -191,75 +306,120 @@ const MessageHistory = ({
                             </div>
                         )}
 
-                        {displayedMessages.length === 0 ? (
-                            <p className="py-8 text-center text-gray-500">
-                                No messages yet. Start the conversation!
-                            </p>
-                        ) : (
-                            <div className="flex flex-col gap-3">
-                                {displayedMessages.map((message) => {
-                                    const senderId =
-                                        message.sender?._id ||
-                                        message.sender;
+                        {/* Messages */}
+                        <div className="flex flex-col gap-3">
+                            {displayedMessages.map((message, index) => {
+                                const senderId =
+                                    message.sender?._id || message.sender;
 
-                                    const isOwnMessage =
-                                        String(senderId) ===
-                                        String(currentUserId);
+                                const isOwnMessage =
+                                    String(senderId) ===
+                                    String(currentUserId);
 
-                                    return (
+                                const previousMessage =
+                                    displayedMessages[index - 1];
+
+                                const showDateSeparator =
+                                    !previousMessage ||
+                                    new Date(message.createdAt).toDateString() !==
+                                    new Date(
+                                        previousMessage.createdAt
+                                    ).toDateString();
+
+                                const status = isOwnMessage
+                                    ? getMessageStatus(message)
+                                    : null;
+
+                                return (
+                                    <div key={message._id}>
+                                        {/* Date separator */}
+                                        {showDateSeparator && (
+                                            <div className="my-5 flex items-center justify-center">
+                                                <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-medium text-slate-500 shadow-sm">
+                                                    {formatMessageDate(
+                                                        message.createdAt
+                                                    )}
+                                                </span>
+                                            </div>
+                                        )}
+
+                                        {/* Message bubble */}
                                         <div
-                                            key={message._id}
                                             className={`flex ${isOwnMessage
                                                     ? "justify-end"
                                                     : "justify-start"
                                                 }`}
                                         >
                                             <div
-                                                className={`max-w-[75%] rounded-lg px-4 py-2 ${isOwnMessage
-                                                        ? "bg-blue-600 text-white"
-                                                        : "bg-gray-200 text-gray-900"
+                                                className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 shadow-sm sm:max-w-[75%] ${isOwnMessage
+                                                        ? "rounded-br-md bg-blue-600 text-white"
+                                                        : "rounded-bl-md border border-slate-200 bg-white text-slate-800"
                                                     }`}
                                             >
-                                                <p className="whitespace-pre-wrap break-words">
+                                                <p className="whitespace-pre-wrap break-words text-sm leading-6">
                                                     {message.content}
                                                 </p>
 
                                                 <div
-                                                    className={`mt-1 flex items-center justify-end gap-2 text-xs ${isOwnMessage
+                                                    className={`mt-1.5 flex items-center justify-end gap-1.5 text-[10px] ${isOwnMessage
                                                             ? "text-blue-100"
-                                                            : "text-gray-500"
+                                                            : "text-slate-400"
                                                         }`}
                                                 >
                                                     <span>
-                                                        {new Date(
+                                                        {formatMessageTime(
                                                             message.createdAt
-                                                        ).toLocaleTimeString(
-                                                            [],
-                                                            {
-                                                                hour: "2-digit",
-                                                                minute: "2-digit",
-                                                            }
                                                         )}
                                                     </span>
 
                                                     {isOwnMessage && (
-                                                        <span>
-                                                            {getMessageStatus(
-                                                                message
+                                                        <span
+                                                            className="flex items-center gap-1"
+                                                            title={
+                                                                status === "read"
+                                                                    ? "Read"
+                                                                    : status === "delivered"
+                                                                        ? "Delivered"
+                                                                        : "Sent"
+                                                            }
+                                                        >
+                                                            {status === "read" ? (
+                                                                <CheckCheck
+                                                                    size={14}
+                                                                    className="text-sky-200"
+                                                                />
+                                                            ) : status === "delivered" ? (
+                                                                <CheckCheck size={14} />
+                                                            ) : (
+                                                                <Check size={14} />
                                                             )}
                                                         </span>
                                                     )}
                                                 </div>
                                             </div>
                                         </div>
-                                    );
-                                })}
-                            </div>
-                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
                     </>
                 )}
             </div>
 
+            {/* Scroll to latest button */}
+            {showScrollToBottom && !isLoading && !error && (
+                <button
+                    type="button"
+                    onClick={handleScrollToBottom}
+                    aria-label="Scroll to latest messages"
+                    title="Scroll to latest messages"
+                    className="absolute bottom-24 right-5 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-lg transition hover:bg-blue-50 hover:text-blue-600"
+                >
+                    <ArrowDown size={19} />
+                </button>
+            )}
+
+            {/* Composer */}
             <MessageComposer
                 onSend={sendTextMessage}
                 disabled={isLoading || Boolean(error)}
