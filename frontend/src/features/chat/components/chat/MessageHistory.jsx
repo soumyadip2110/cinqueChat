@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useConversationMessages } from "../../hooks/useConversationMessages";
 import MessageComposer from "./MessageComposer";
 
-const MessageHistory = ({ conversationId, currentUserId }) => {
+const MessageHistory = ({ conversationId, currentUserId, syncedMessages = [] }) => {
     const {
         messages,
         isLoading,
@@ -19,45 +19,56 @@ const MessageHistory = ({ conversationId, currentUserId }) => {
     const shouldScrollToBottom = useRef(true);
     const previousScrollPosition = useRef(null);
     const previousConversationId = useRef(conversationId);
-    const previousLastMessageKey = useRef(null);
 
     // Reset scroll tracking when the selected conversation changes.
     if (previousConversationId.current !== conversationId) {
         previousConversationId.current = conversationId;
-        previousLastMessageKey.current = null;
         shouldScrollToBottom.current = true;
         previousScrollPosition.current = null;
     }
+
+
+    const displayedMessages = useMemo(() => {
+        const messageMap = new Map();
+
+        messages.forEach((message) => {
+            messageMap.set(message._id, message);
+        });
+
+        syncedMessages.forEach((message) => {
+            const existing = messageMap.get(message._id);
+
+            messageMap.set(message._id, {
+                ...existing,
+                ...message,
+                // Keep a populated sender when available.
+                sender:
+                    message.sender?.username
+                        ? message.sender
+                        : existing?.sender || message.sender,
+            });
+        });
+
+        return Array.from(messageMap.values()).sort((a, b) => {
+            const dateDifference =
+                new Date(a.createdAt).getTime() -
+                new Date(b.createdAt).getTime();
+
+            if (dateDifference !== 0) return dateDifference;
+
+            return String(a._id).localeCompare(String(b._id));
+        });
+    }, [messages, syncedMessages]);
 
     useLayoutEffect(() => {
         const container = messagesContainerRef.current;
 
         if (!container || isLoading) return;
 
-        const lastMessage = messages[messages.length - 1];
-
-        if (lastMessage) {
-            const lastMessageKey =
-                lastMessage._id || lastMessage.clientMessageId;
-
-            // A newly appended message from the current user should be visible.
-            if (lastMessageKey !== previousLastMessageKey.current) {
-                const senderId =
-                    lastMessage.sender?._id || lastMessage.sender;
-
-                if (String(senderId) === String(currentUserId)) {
-                    shouldScrollToBottom.current = true;
-                }
-
-                previousLastMessageKey.current = lastMessageKey;
-            }
-        }
-
         if (shouldScrollToBottom.current) {
             container.scrollTop = container.scrollHeight;
             shouldScrollToBottom.current = false;
         } else if (previousScrollPosition.current) {
-            // Preserve the visible position after older messages are prepended.
             const { height, top } = previousScrollPosition.current;
 
             container.scrollTop =
@@ -65,7 +76,7 @@ const MessageHistory = ({ conversationId, currentUserId }) => {
 
             previousScrollPosition.current = null;
         }
-    }, [messages, isLoading, currentUserId]);
+    }, [displayedMessages, isLoading]);
 
     const handleLoadOlder = async () => {
         const container = messagesContainerRef.current;
@@ -136,13 +147,13 @@ const MessageHistory = ({ conversationId, currentUserId }) => {
                             </div>
                         )}
 
-                        {messages.length === 0 ? (
+                        {displayedMessages.length === 0 ? (
                             <p className="py-8 text-center text-gray-500">
                                 No messages yet. Start the conversation!
                             </p>
                         ) : (
                             <div className="flex flex-col gap-3">
-                                {messages.map((message) => {
+                                {displayedMessages.map((message) => {
                                     const senderId =
                                         message.sender?._id ||
                                         message.sender;

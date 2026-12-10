@@ -6,6 +6,8 @@ import { logoutUser } from "../api/auth.api";
 import { searchUsers } from "../api/user.api";
 import { getConversations, createOrGetDirectConversation } from "../api/conversation.api";
 
+import { usePendingMessageSync } from "../features/chat/hooks/usePendingMessageSync";
+
 import { clearAuth } from "../features/auth/authSlice";
 
 import ConversationList from "../features/chat/components/conversation/ConversationList.jsx";
@@ -16,6 +18,15 @@ const Chat = () => {
     const navigate = useNavigate();
 
     const user = useSelector((state) => state.auth.user);
+
+    const {
+        messagesByConversation,
+        isSyncing,
+        syncError,
+        syncNow,
+        failedDeliveryIds,
+        retryFailedDeliveries,
+    } = usePendingMessageSync();
 
     const [error, setError] = useState("");
     const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -203,6 +214,47 @@ const Chat = () => {
 
             {/* Main content */}
             <main className="mx-auto max-w-3xl space-y-6 px-4 py-10">
+                {(isSyncing || syncError || failedDeliveryIds.length > 0) && (
+                    <section className="rounded-lg bg-white p-4 shadow-sm">
+                        {isSyncing && (
+                            <p className="text-sm text-gray-500">
+                                Synchronizing pending messages...
+                            </p>
+                        )}
+
+                        {syncError && (
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <p className="text-sm text-red-600">{syncError}</p>
+
+                                <button
+                                    type="button"
+                                    onClick={syncNow}
+                                    disabled={isSyncing}
+                                    className="text-sm font-medium text-blue-600 underline disabled:opacity-50"
+                                >
+                                    Retry sync
+                                </button>
+                            </div>
+                        )}
+
+                        {failedDeliveryIds.length > 0 && (
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                                <p className="text-sm text-red-600">
+                                    {failedDeliveryIds.length} message delivery acknowledgement(s) failed.
+                                </p>
+
+                                <button
+                                    type="button"
+                                    onClick={retryFailedDeliveries}
+                                    className="text-sm font-medium text-blue-600 underline"
+                                >
+                                    Retry acknowledgements
+                                </button>
+                            </div>
+                        )}
+                    </section>
+                )}
+
                 {/* Conversations */}
                 <section className="rounded-xl bg-white p-6 shadow-sm">
                     <h2 className="text-xl font-semibold text-gray-900">
@@ -351,6 +403,11 @@ const Chat = () => {
                     <MessageHistory
                         conversationId={selectedConversation._id}
                         currentUserId={user?._id}
+                        syncedMessages={
+                            messagesByConversation[
+                            String(selectedConversation._id)
+                            ] || []
+                        }
                     />
                 )}
             </main>
