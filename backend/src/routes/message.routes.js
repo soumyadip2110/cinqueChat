@@ -12,7 +12,7 @@ import {
 import verifyJWT from "../middlewares/auth.middleware.js";
 import validate from "../middlewares/validate.middleware.js";
 
-import { uploadConversationAttachment } from "../controllers/attachment.controller.js";
+import { uploadConversationAttachment, getConversationAttachmentUrl } from "../controllers/attachment.controller.js";
 
 import uploadAttachment from "../middlewares/attachmentUpload.middleware.js";
 
@@ -33,6 +33,12 @@ router.post(
     "/:conversationId/attachments",
     uploadAttachment,
     uploadConversationAttachment
+);
+
+// Generate an authorized, time-limited attachment URL.
+router.get(
+    "/:messageId/attachments/:attachmentIndex",
+    getConversationAttachmentUrl
 );
 
 // Send one text message.
