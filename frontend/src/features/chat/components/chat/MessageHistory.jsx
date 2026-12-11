@@ -1,15 +1,13 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-    ArrowDown,
-    Check,
-    CheckCheck,
-    RefreshCw,
-} from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { useConversationMessages } from "../../hooks/useConversationMessages";
-import { useMessageReadReceipts } from "../../hooks/useMessageReadReceipts";
+import { ArrowDown, Check, CheckCheck, Download, FileText, LoaderCircle, RefreshCw } from "lucide-react";
 
-import MessageComposer from "./MessageComposer";
+import { getConversationAttachmentUrl } from "../../../../api/message.api.js";
+
+import { useConversationMessages } from "../../hooks/useConversationMessages.js";
+import { useMessageReadReceipts } from "../../hooks/useMessageReadReceipts.js";
+
+import MessageComposer from "./MessageComposer.jsx";
 
 const BOTTOM_THRESHOLD = 100;
 
@@ -39,10 +37,24 @@ const formatMessageDate = (date) => {
         day: "numeric",
         month: "long",
         year:
-            messageDate.getFullYear() !== today.getFullYear()
+            (
+                messageDate.getFullYear() !== today.getFullYear()
+            )
                 ? "numeric"
                 : undefined,
     });
+};
+
+const formatFileSize = (bytes) => {
+    if (!bytes || bytes < 0) return "";
+
+    if (bytes < 1024) return `${bytes} B`;
+
+    if (bytes < 1024 * 1024) {
+        return `${(bytes / 1024).toFixed(1)} KB`;
+    }
+
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
 const isNearBottom = (container) => {
@@ -55,12 +67,216 @@ const isNearBottom = (container) => {
     ) <= BOTTOM_THRESHOLD;
 };
 
-const MessageHistory = ({
-    conversationId,
-    currentUserId,
-    recipientId,
-    syncedMessages = [],
-}) => {
+// Loads an image through the authenticated, short-lived delivery URL.
+const MessageImage = ({ messageId, attachment, attachmentIndex, onMediaLoad }) => {
+    const [imageUrl, setImageUrl] = useState("");
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    const loadImage = useCallback(async () => {
+        setIsLoading(true);
+        setError("");
+
+        try {
+            const data = await getConversationAttachmentUrl({
+                messageId,
+                attachmentIndex,
+                download: false,
+            });
+
+            setImageUrl(data.url);
+        } catch (err) {
+            setError(
+                err.response?.data?.message ||
+                "Unable to load this image."
+            );
+        } finally {
+            setIsLoading(false);
+        }
+    }, [messageId, attachmentIndex]);
+
+    useEffect(() => {
+        loadImage();
+    }, [loadImage]);
+
+    const handleImageError = () => {
+        setImageUrl("");
+        setError("Image could not be displayed.");
+    };
+
+    if (isLoading) {
+        return (
+            <div className="flex h-40 w-52 items-center justify-center rounded-xl bg-slate-100">
+                <LoaderCircle
+                    size={22}
+                    className="animate-spin text-slate-400"
+                />
+            </div>
+        );
+    }
+
+    if (error || !imageUrl) {
+        return (
+            <div className="flex w-52 flex-col items-center gap-2 rounded-xl bg-slate-100 px-4 py-5 text-center">
+                <p className="text-xs text-slate-600">
+                    {error || "Image unavailable"}
+                </p>
+
+                <button
+                    type="button"
+                    onClick={loadImage}
+                    className="flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700"
+                >
+                    <RefreshCw size={13} />
+                    Retry
+                </button>
+            </div>
+        );
+    }
+
+    return (
+        <img
+            src={imageUrl}
+            alt={attachment.originalName || "Shared image"}
+            loading="lazy"
+            onLoad={onMediaLoad}
+            onError={handleImageError}
+            className="max-h-80 max-w-full rounded-xl object-contain"
+        />
+    );
+};
+
+// Displays a file card and obtains a signed URL only when downloaded.
+const MessageFile = ({ messageId, attachment, attachmentIndex, isOwnMessage }) => {
+    const [isDownloading, setIsDownloading] = useState(false);
+    const [downloadError, setDownloadError] = useState("");
+
+    const handleDownload = async () => {
+        if (isDownloading) return;
+
+        setIsDownloading(true);
+        setDownloadError("");
+
+        try {
+            const data = await getConversationAttachmentUrl({
+                messageId,
+                attachmentIndex,
+                download: true,
+            });
+
+            // Cloudinary responds with the file as an attachment.
+            window.location.assign(data.url);
+        } catch (err) {
+            setDownloadError(
+                err.response?.data?.message ||
+                "Download could not be started."
+            );
+        } finally {
+            setIsDownloading(false);
+        }
+    };
+
+    return (
+        <div
+            className={`flex min-w-0 items-center gap-3 rounded-xl p-3 ${isOwnMessage
+                ? "bg-blue-500"
+                : "bg-slate-50"
+                }`}
+        >
+            <div
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${isOwnMessage
+                    ? "bg-blue-400 text-white"
+                    : "bg-white text-slate-500"
+                    }`}
+            >
+                <FileText size={21} />
+            </div>
+
+            <div className="min-w-0 flex-1">
+                <p
+                    className={`break-all text-xs font-semibold ${isOwnMessage
+                        ? "text-white"
+                        : "text-slate-800"
+                        }`}
+                >
+                    {attachment.originalName || "Shared file"}
+                </p>
+
+                {attachment.size > 0 && (
+                    <p
+                        className={`mt-1 text-[11px] ${isOwnMessage
+                            ? "text-blue-100"
+                            : "text-slate-500"
+                            }`}
+                    >
+                        {formatFileSize(attachment.size)}
+                    </p>
+                )}
+
+                {downloadError && (
+                    <p className="mt-1 text-[11px] text-red-200">
+                        {downloadError}
+                    </p>
+                )}
+            </div>
+
+            <button
+                type="button"
+                onClick={handleDownload}
+                disabled={isDownloading}
+                aria-label={`Download ${attachment.originalName || "file"}`}
+                title="Download file"
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition disabled:cursor-not-allowed disabled:opacity-50 ${isOwnMessage
+                    ? "text-white hover:bg-blue-400"
+                    : "text-slate-600 hover:bg-slate-200"
+                    }`}
+            >
+                {isDownloading ? (
+                    <LoaderCircle
+                        size={17}
+                        className="animate-spin"
+                    />
+                ) : (
+                    <Download size={17} />
+                )}
+            </button>
+        </div>
+    );
+};
+
+const MessageAttachments = ({ message, isOwnMessage, onMediaLoad }) => {
+    if (!message.attachments?.length) return null;
+
+    return (
+        <div className="mt-2 flex max-w-full flex-col gap-2">
+            {message.attachments.map((attachment, index) => {
+                if (attachment.resourceType === "image") {
+                    return (
+                        <MessageImage
+                            key={`${message._id}-${index}`}
+                            messageId={message._id}
+                            attachment={attachment}
+                            attachmentIndex={index}
+                            onMediaLoad={onMediaLoad}
+                        />
+                    );
+                }
+
+                return (
+                    <MessageFile
+                        key={`${message._id}-${index}`}
+                        messageId={message._id}
+                        attachment={attachment}
+                        attachmentIndex={index}
+                        isOwnMessage={isOwnMessage}
+                    />
+                );
+            })}
+        </div>
+    );
+};
+
+const MessageHistory = ({ conversationId, currentUserId, recipientId, syncedMessages = [] }) => {
     const {
         messages,
         isLoading,
@@ -71,6 +287,7 @@ const MessageHistory = ({
         fetchLatestMessages,
         loadOlderMessages,
         sendTextMessage,
+        sendAttachmentMessage,
     } = useConversationMessages(conversationId);
 
     const messagesContainerRef = useRef(null);
@@ -161,6 +378,14 @@ const MessageHistory = ({
             setShowScrollToBottom(!isNearBottom(container));
         }
     }, [displayedMessages, isLoading]);
+
+    const handleMediaLoad = () => {
+        const container = messagesContainerRef.current;
+
+        if (container && wasNearBottom.current) {
+            container.scrollTop = container.scrollHeight;
+        }
+    };
 
     const handleScroll = () => {
         const container = messagesContainerRef.current;
@@ -346,24 +571,32 @@ const MessageHistory = ({
                                         {/* Message bubble */}
                                         <div
                                             className={`flex ${isOwnMessage
-                                                    ? "justify-end"
-                                                    : "justify-start"
+                                                ? "justify-end"
+                                                : "justify-start"
                                                 }`}
                                         >
                                             <div
                                                 className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 shadow-sm sm:max-w-[75%] ${isOwnMessage
-                                                        ? "rounded-br-md bg-blue-600 text-white"
-                                                        : "rounded-bl-md border border-slate-200 bg-white text-slate-800"
+                                                    ? "rounded-br-md bg-blue-600 text-white"
+                                                    : "rounded-bl-md border border-slate-200 bg-white text-slate-800"
                                                     }`}
                                             >
-                                                <p className="whitespace-pre-wrap break-words text-sm leading-6">
-                                                    {message.content}
-                                                </p>
+                                                {message.content && (
+                                                    <p className="whitespace-pre-wrap break-words text-sm leading-6">
+                                                        {message.content}
+                                                    </p>
+                                                )}
+
+                                                <MessageAttachments
+                                                    message={message}
+                                                    isOwnMessage={isOwnMessage}
+                                                    onMediaLoad={handleMediaLoad}
+                                                />
 
                                                 <div
                                                     className={`mt-1.5 flex items-center justify-end gap-1.5 text-[10px] ${isOwnMessage
-                                                            ? "text-blue-100"
-                                                            : "text-slate-400"
+                                                        ? "text-blue-100"
+                                                        : "text-slate-400"
                                                         }`}
                                                 >
                                                     <span>
@@ -422,6 +655,7 @@ const MessageHistory = ({
             {/* Composer */}
             <MessageComposer
                 onSend={sendTextMessage}
+                onSendAttachment={sendAttachmentMessage}
                 disabled={isLoading || Boolean(error)}
             />
         </div>

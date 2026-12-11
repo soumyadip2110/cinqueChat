@@ -1,20 +1,86 @@
-import { useRef, useState } from "react";
-import { LoaderCircle, Send, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { FileText, LoaderCircle, Paperclip, Send, X } from "lucide-react";
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
+
+const ALLOWED_FILE_TYPES = new Set([
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "application/pdf",
+    "text/plain",
+    "text/csv",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/zip",
+    "application/x-zip-compressed",
+]);
+
+const ACCEPTED_FILE_TYPES = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "application/pdf",
+    "text/plain",
+    ".csv",
+    ".doc",
+    ".docx",
+    ".xls",
+    ".xlsx",
+    ".ppt",
+    ".pptx",
+    ".zip",
+].join(",");
 
 function createClientMessageId() {
     return crypto.randomUUID();
 }
 
-export default function MessageComposer({
-    onSend,
-    disabled = false,
-}) {
+function formatFileSize(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) {
+        return `${(bytes / 1024).toFixed(1)} KB`;
+    }
+
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export default function MessageComposer({ onSend, onSendAttachment, disabled = false }) {
     const [content, setContent] = useState("");
     const [pendingMessage, setPendingMessage] = useState(null);
     const [isSending, setIsSending] = useState(false);
     const [error, setError] = useState("");
 
+    const [selectedAttachment, setSelectedAttachment] = useState(null);
+    const [attachmentError, setAttachmentError] = useState("");
+    const [uploadProgress, setUploadProgress] = useState(0);
+    const [previewUrl, setPreviewUrl] = useState("");
+
     const textareaRef = useRef(null);
+    const fileInputRef = useRef(null);
+
+    const selectedFile = selectedAttachment?.file;
+    const isSelectedImage = selectedFile?.type.startsWith("image/");
+
+    useEffect(() => {
+        if (!selectedFile || !isSelectedImage) {
+            setPreviewUrl("");
+            return undefined;
+        }
+
+        const objectUrl = URL.createObjectURL(selectedFile);
+        setPreviewUrl(objectUrl);
+
+        return () => {
+            URL.revokeObjectURL(objectUrl);
+        };
+    }, [selectedFile, isSelectedImage]);
 
     const resizeTextarea = (element) => {
         if (!element) return;
@@ -51,7 +117,7 @@ export default function MessageComposer({
     const handleSend = async (event) => {
         event.preventDefault();
 
-        if (disabled || isSending || pendingMessage) return;
+        if (disabled || isSending || pendingMessage || selectedAttachment) return;
 
         const trimmedContent = content.trim();
 
@@ -88,6 +154,88 @@ export default function MessageComposer({
         }
     };
 
+    const handleSelectFile = (event) => {
+        const file = event.target.files?.[0];
+
+        // Allow selecting the same file again after discarding it.
+        event.target.value = "";
+
+        if (!file) return;
+
+        if (file.size === 0) {
+            setAttachmentError("The selected file is empty.");
+            return;
+        }
+
+        if (file.size > MAX_FILE_SIZE) {
+            setAttachmentError("File size must not exceed 10 MB.");
+            return;
+        }
+
+        if (!ALLOWED_FILE_TYPES.has(file.type)) {
+            setAttachmentError("This file type is not supported.");
+            return;
+        }
+
+        setAttachmentError("");
+        setUploadProgress(0);
+
+        setSelectedAttachment({
+            file,
+            clientMessageId: createClientMessageId(),
+        });
+    };
+
+    const handleSendAttachment = async () => {
+        if (!selectedAttachment || !onSendAttachment || isSending || disabled) return;
+
+        setIsSending(true);
+        setAttachmentError("");
+        setUploadProgress(0);
+
+        try {
+            await onSendAttachment({
+                file: selectedAttachment.file,
+                clientMessageId: selectedAttachment.clientMessageId,
+                onUploadProgress: setUploadProgress,
+            });
+
+            setSelectedAttachment(null);
+            setUploadProgress(0);
+
+            if (fileInputRef.current) {
+                fileInputRef.current.value = "";
+            }
+
+            textareaRef.current?.focus();
+        } catch (err) {
+            setAttachmentError(
+                err?.response?.data?.message ||
+                err?.message ||
+                "File could not be uploaded. Please try again."
+            );
+        } finally {
+            setIsSending(false);
+        }
+    };
+
+    const handleRetryAttachment = () => {
+        // The same File object and clientMessageId are reused.
+        handleSendAttachment();
+    };
+
+    const handleDiscardAttachment = () => {
+        if (isSending) return;
+
+        setSelectedAttachment(null);
+        setAttachmentError("");
+        setUploadProgress(0);
+
+        if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+        }
+    };
+
     const handleChange = (event) => {
         setContent(event.target.value);
         resizeTextarea(event.target);
@@ -112,12 +260,20 @@ export default function MessageComposer({
         disabled ||
         isSending ||
         Boolean(pendingMessage) ||
+        Boolean(selectedAttachment) ||
         !content.trim();
+
+    const canSelectAttachment =
+        !disabled &&
+        !isSending &&
+        !pendingMessage &&
+        !selectedAttachment &&
+        Boolean(onSendAttachment);
 
     return (
         <div className="shrink-0 border-t border-slate-200 bg-white px-3 py-3 sm:px-5 sm:py-4">
 
-            {/* Failed message notice */}
+            {/* Failed text-message notice */}
             {error && pendingMessage && (
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-100 bg-red-50 px-3 py-3">
                     <div className="min-w-0 flex-1">
@@ -153,11 +309,136 @@ export default function MessageComposer({
                 </div>
             )}
 
+            {/* Selected attachment preview */}
+            {selectedAttachment && (
+                <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <div className="flex items-start gap-3">
+                        {isSelectedImage && previewUrl ? (
+                            <img
+                                src={previewUrl}
+                                alt="Selected attachment preview"
+                                className="h-20 w-20 shrink-0 rounded-lg border border-slate-200 bg-white object-cover"
+                            />
+                        ) : (
+                            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500">
+                                <FileText size={30} />
+                            </div>
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                            <p className="break-all text-sm font-semibold text-slate-800">
+                                {selectedFile.name}
+                            </p>
+
+                            <p className="mt-1 text-xs text-slate-500">
+                                {formatFileSize(selectedFile.size)}
+                            </p>
+
+                            {isSending && (
+                                <div className="mt-3">
+                                    <div className="mb-1 flex items-center justify-between text-xs text-slate-500">
+                                        <span>Uploading...</span>
+                                        <span>{uploadProgress}%</span>
+                                    </div>
+
+                                    <div
+                                        className="h-1.5 overflow-hidden rounded-full bg-slate-200"
+                                        role="progressbar"
+                                        aria-label="Attachment upload progress"
+                                        aria-valuemin={0}
+                                        aria-valuemax={100}
+                                        aria-valuenow={uploadProgress}
+                                    >
+                                        <div
+                                            className="h-full rounded-full bg-blue-600 transition-all"
+                                            style={{
+                                                width: `${uploadProgress}%`,
+                                            }}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            {attachmentError && !isSending && (
+                                <p className="mt-2 break-words text-xs text-red-600">
+                                    {attachmentError}
+                                </p>
+                            )}
+                        </div>
+
+                        {!isSending && (
+                            <button
+                                type="button"
+                                onClick={handleDiscardAttachment}
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-200 hover:text-slate-700"
+                                aria-label="Remove selected attachment"
+                                title="Remove attachment"
+                            >
+                                <X size={17} />
+                            </button>
+                        )}
+                    </div>
+
+                    {!isSending && (
+                        <div className="mt-3 flex justify-end gap-2">
+                            {attachmentError ? (
+                                <button
+                                    type="button"
+                                    onClick={handleRetryAttachment}
+                                    disabled={disabled}
+                                    className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
+                                >
+                                    Retry upload
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={handleSendAttachment}
+                                    disabled={disabled}
+                                    className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    <Send size={14} />
+                                    Send file
+                                </button>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* Attachment selection error */}
+            {!selectedAttachment && attachmentError && (
+                <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">
+                    {attachmentError}
+                </p>
+            )}
+
             {/* Composer form */}
             <form
                 onSubmit={handleSend}
                 className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2 transition focus-within:border-blue-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-blue-50"
             >
+                <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept={ACCEPTED_FILE_TYPES}
+                    onChange={handleSelectFile}
+                    disabled={!canSelectAttachment}
+                    className="hidden"
+                    aria-label="Choose an attachment"
+                />
+
+                <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={!canSelectAttachment}
+                    aria-label="Attach a file"
+                    title="Attach a file"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-200 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                    <Paperclip size={19} />
+                </button>
+
                 <textarea
                     ref={textareaRef}
                     value={displayedContent}
@@ -175,6 +456,7 @@ export default function MessageComposer({
                     disabled={
                         disabled ||
                         Boolean(pendingMessage) ||
+                        Boolean(selectedAttachment) ||
                         isSending
                     }
                     aria-label="Write a message"
@@ -201,7 +483,9 @@ export default function MessageComposer({
 
             <div className="mt-2 flex items-center justify-between px-1">
                 <p className="text-[11px] text-slate-400">
-                    Enter to send · Shift + Enter for a new line
+                    {selectedAttachment
+                        ? "Review the attachment before sending"
+                        : "Enter to send · Shift + Enter for a new line"}
                 </p>
 
                 {pendingMessage && !error && (

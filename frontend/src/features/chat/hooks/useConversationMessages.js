@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-    getConversationMessages,
-    sendMessage,
-} from "../../../api/message.api";
+
+import { getConversationMessages, sendMessage, uploadConversationAttachment } from "../../../api/message.api.js";
 
 const PAGE_SIZE = 50;
 
@@ -118,6 +116,31 @@ export const useConversationMessages = (conversationId) => {
         }
     };
 
+    // Add a newly sent message only if it is not already in this history.
+    const appendUniqueMessage = useCallback((sentMessage, version) => {
+        if (version !== requestVersion.current) {
+            return;
+        }
+
+        setMessages((currentMessages) => {
+            const alreadyExists = currentMessages.some(
+                (message) =>
+                    message._id === sentMessage._id ||
+                    (
+                        message.clientMessageId &&
+                        message.clientMessageId ===
+                        sentMessage.clientMessageId
+                    )
+            );
+
+            if (alreadyExists) {
+                return currentMessages;
+            }
+
+            return [...currentMessages, sentMessage];
+        });
+    }, []);
+
     const sendTextMessage = useCallback(
         async ({ content, clientMessageId }) => {
             if (!conversationId) {
@@ -132,32 +155,37 @@ export const useConversationMessages = (conversationId) => {
                 clientMessageId,
             });
 
-            // Do not add a response to a different conversation's history.
-            if (version !== requestVersion.current) {
-                return sentMessage;
-            }
-
-            setMessages((currentMessages) => {
-                const alreadyExists = currentMessages.some(
-                    (message) =>
-                        message._id === sentMessage._id ||
-                        (
-                            message.clientMessageId &&
-                            message.clientMessageId ===
-                            sentMessage.clientMessageId
-                        )
-                );
-
-                if (alreadyExists) {
-                    return currentMessages;
-                }
-
-                return [...currentMessages, sentMessage];
-            });
+            appendUniqueMessage(sentMessage, version);
 
             return sentMessage;
         },
-        [conversationId]
+        [conversationId, appendUniqueMessage]
+    );
+
+    const sendAttachmentMessage = useCallback(
+        async ({ file, clientMessageId, onUploadProgress }) => {
+            if (!conversationId) {
+                throw new Error("No conversation is selected.");
+            }
+
+            if (!file) {
+                throw new Error("Please select a file to upload.");
+            }
+
+            const version = requestVersion.current;
+
+            const sentMessage = await uploadConversationAttachment({
+                conversationId,
+                file,
+                clientMessageId,
+                onUploadProgress,
+            });
+
+            appendUniqueMessage(sentMessage, version);
+
+            return sentMessage;
+        },
+        [conversationId, appendUniqueMessage]
     );
 
     return {
@@ -170,5 +198,6 @@ export const useConversationMessages = (conversationId) => {
         fetchLatestMessages,
         loadOlderMessages,
         sendTextMessage,
+        sendAttachmentMessage,
     };
 };
