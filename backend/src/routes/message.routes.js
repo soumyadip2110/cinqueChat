@@ -9,12 +9,11 @@ import {
     markMessageRead,
 } from "../controllers/message.controller.js";
 
-import {
-    uploadConversationAttachment,
-} from "../controllers/attachment.controller.js";
-
 import verifyJWT from "../middlewares/auth.middleware.js";
 import validate from "../middlewares/validate.middleware.js";
+
+import { uploadConversationAttachment } from "../controllers/attachment.controller.js";
+
 import uploadAttachment from "../middlewares/attachmentUpload.middleware.js";
 
 import {
