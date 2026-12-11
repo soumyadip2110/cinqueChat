@@ -9,8 +9,13 @@ import {
     markMessageRead,
 } from "../controllers/message.controller.js";
 
+import {
+    uploadConversationAttachment,
+} from "../controllers/attachment.controller.js";
+
 import verifyJWT from "../middlewares/auth.middleware.js";
 import validate from "../middlewares/validate.middleware.js";
+import uploadAttachment from "../middlewares/attachmentUpload.middleware.js";
 
 import {
     sendMessageSchema,
@@ -24,7 +29,14 @@ const router = Router();
 // All message endpoints require authentication.
 router.use(verifyJWT);
 
-// Send one message.
+// Upload an attachment to a conversation.
+router.post(
+    "/:conversationId/attachments",
+    uploadAttachment,
+    uploadConversationAttachment
+);
+
+// Send one text message.
 router.post(
     "/",
     validate(sendMessageSchema),
