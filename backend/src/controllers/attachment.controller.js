@@ -157,7 +157,10 @@ export const uploadConversationAttachment = asyncHandler(
             publicId: uploadedAsset.public_id,
             secureUrl: uploadedAsset.secure_url,
             resourceType,
-            format: uploadedAsset.format || "",
+            format:
+                uploadedAsset.format ||
+                file.originalname.split(".").pop()?.toLowerCase() ||
+                "",
             originalName: file.originalname,
             mimeType: file.mimetype,
             size: uploadedAsset.bytes || file.size,
@@ -312,11 +315,9 @@ export const getConversationAttachmentUrl = asyncHandler(
             );
         }
 
-        if (
-            !attachment.publicId ||
-            typeof attachment.format !== "string" ||
-            !attachment.format.trim()
-        ) {
+        const format = attachment.format || attachment.originalName?.split(".").pop()?.toLowerCase();
+
+        if (!attachment.publicId || !format) {
             console.error(
                 "Attachment is missing Cloudinary delivery metadata:",
                 messageId,
@@ -340,7 +341,7 @@ export const getConversationAttachmentUrl = asyncHandler(
         try {
             url = cloudinary.utils.private_download_url(
                 attachment.publicId,
-                attachment.format,
+                format,
                 {
                     resource_type: attachment.resourceType,
                     type: "authenticated",
