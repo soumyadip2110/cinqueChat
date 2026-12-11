@@ -8,6 +8,7 @@ import {
     Plus,
     RefreshCw,
     Search,
+    Users,
     X,
 } from "lucide-react";
 
@@ -23,6 +24,7 @@ import { clearAuth } from "../features/auth/authSlice";
 
 import ConversationList from "../features/chat/components/conversation/ConversationList.jsx";
 import MessageHistory from "../features/chat/components/chat/MessageHistory.jsx";
+import BulkMessageComposer from "../features/chat/components/chat/BulkMessageComposer.jsx";
 
 const getInitials = (name = "") => {
     return name
@@ -72,6 +74,7 @@ const Chat = () => {
     const [conversationError, setConversationError] = useState("");
     const [actionError, setActionError] = useState("");
     const [isOpeningConversation, setIsOpeningConversation] = useState(false);
+    const [isBulkComposerOpen, setIsBulkComposerOpen] = useState(false);
 
     // Load conversations when the page mounts.
     useEffect(() => {
@@ -291,9 +294,15 @@ const Chat = () => {
                                 </p>
                             </div>
 
-                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                                <MessageCircle size={19} />
-                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setIsBulkComposerOpen(true)}
+                                title="Send a message to multiple people"
+                                className="flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2.5 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
+                            >
+                                <Users size={17} />
+                                <span className="hidden sm:inline">Bulk message</span>
+                            </button>
                         </div>
 
                         {/* Search input */}
@@ -607,6 +616,12 @@ const Chat = () => {
                     </section>
                 </div>
             </main>
+            {isBulkComposerOpen && (
+                <BulkMessageComposer
+                    currentUserId={user?._id}
+                    onClose={() => setIsBulkComposerOpen(false)}
+                />
+            )}
         </div>
     );
 };
