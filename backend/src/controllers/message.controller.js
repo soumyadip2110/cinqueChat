@@ -190,7 +190,8 @@ export const sendBulkMessages = asyncHandler(async (req, res) => {
         );
     }
 
-    const results = await Promise.all(
+    // Process every recipient independently.
+    const settledResults = await Promise.allSettled(
         recipientIds.map(async (recipientId) => {
             const conversation = await getOrCreateDirectConversation(
                 senderId,
@@ -209,27 +210,71 @@ export const sendBulkMessages = asyncHandler(async (req, res) => {
                 senderId,
                 recipientId,
                 content,
-                // A separate idempotency key for each recipient.
+
+                // Keep the same idempotency key for this recipient
+                // whenever the original bulk operation is retried.
                 clientMessageId: `${clientMessageId}:${recipientId}`,
-                // Shared ID groups this bulk operation.
+
+                // Associate all messages from this bulk operation.
                 forwardBatchId: clientMessageId,
             });
 
-            return message;
+            return {
+                recipientId,
+                message,
+            };
         })
     );
 
-    return res.status(201).json(
+    const results = settledResults.map((result, index) => {
+        if (result.status === "fulfilled") {
+            return {
+                recipientId: result.value.recipientId,
+                status: "sent",
+                message: result.value.message,
+            };
+        }
+
+        // Do not expose internal database or server error details.
+        return {
+            recipientId: recipientIds[index],
+            status: "failed",
+            message: "Unable to send message to this recipient. Please retry.",
+        };
+    });
+
+    const messages = results
+        .filter((result) => result.status === "sent")
+        .map((result) => result.message);
+
+    const failedRecipients = results.filter(
+        (result) => result.status === "failed"
+    );
+
+    const successCount = messages.length;
+    const failureCount = failedRecipients.length;
+
+    // 201: every recipient succeeded.
+    // 207: at least one recipient failed (including when all failed).
+    const statusCode = failureCount > 0 ? 207 : 201;
+
+    return res.status(statusCode).json(
         new ApiResponse(
-            201,
+            statusCode,
             {
                 forwardBatchId: clientMessageId,
-                messages: results,
+                successCount,
+                failureCount,
+                messages,
+                results,
             },
-            "Bulk messages saved successfully."
+            failureCount > 0
+                ? "Bulk message completed with some failures."
+                : "Bulk messages saved successfully."
         )
     );
 });
+
 
 // Get paginated conversation history.
 export const getConversationMessages = asyncHandler(
