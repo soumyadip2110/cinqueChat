@@ -7,6 +7,7 @@ import Message from "../models/message.model.js";
 import ApiError from "../utils/ApiError.js";
 import ApiResponse from "../utils/ApiResponse.js";
 import asyncHandler from "../utils/asyncHandler.js";
+import { publishMessageCreated } from "../socket/messageEvents.js";
 
 const ATTACHMENT_URL_TTL_SECONDS = 5 * 60;
 
@@ -47,10 +48,7 @@ const deleteCloudinaryAsset = async (publicId, resourceType) => {
 
 // Keep conversation activity consistent when an idempotent
 // attachment request returns a message that already exists.
-const updateConversationLastMessage = async (
-    conversationId,
-    message
-) => {
+const updateConversationLastMessage = async (conversationId, message) => {
     await Conversation.updateOne(
         {
             _id: conversationId,
@@ -124,6 +122,8 @@ export const uploadConversationAttachment = asyncHandler(
                 conversation._id,
                 existingMessage
             );
+
+            await publishMessageCreated(existingMessage._id);
 
             return res.status(200).json(
                 new ApiResponse(
@@ -234,6 +234,8 @@ export const uploadConversationAttachment = asyncHandler(
             conversation._id,
             message
         );
+
+        await publishMessageCreated(message._id);
 
         return res.status(201).json(
             new ApiResponse(

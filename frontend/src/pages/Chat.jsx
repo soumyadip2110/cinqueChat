@@ -36,7 +36,8 @@ const Chat = () => {
     const navigate = useNavigate();
 
     const user = useSelector((state) => state.auth.user);
-    const { onlineUserIds } = useSocket();
+    const { socket, onlineUserIds } = useSocket();
+    const [socketMessagesByConversation, setSocketMessagesByConversation] = useState({});
 
     const {
         messagesByConversation,
@@ -65,6 +66,120 @@ const Chat = () => {
     const [actionError, setActionError] = useState("");
     const [isOpeningConversation, setIsOpeningConversation] = useState(false);
     const [isBulkComposerOpen, setIsBulkComposerOpen] = useState(false);
+
+
+    useEffect(() => {
+        if (!socket) return;
+
+        const handleNewMessage = ({ message } = {}) => {
+            if (!message?._id) return;
+
+            const conversationId = String(
+                message.conversationId?._id ||
+                message.conversationId
+            );
+
+            if (!conversationId || conversationId === "undefined") return;
+
+            setSocketMessagesByConversation((current) => {
+                const existing = current[conversationId] || [];
+                const messageIndex = existing.findIndex(
+                    (item) => item._id === message._id
+                );
+
+                const updated = [...existing];
+
+                if (messageIndex >= 0) {
+                    updated[messageIndex] = {
+                        ...updated[messageIndex],
+                        ...message,
+                    };
+                } else {
+                    updated.push(message);
+                }
+
+                return {
+                    ...current,
+                    [conversationId]: updated,
+                };
+            });
+        };
+
+        const handleMessageStatus = ({
+            messageId,
+            conversationId,
+            deliveryStatuses,
+        } = {}) => {
+            if (!messageId || !conversationId || !deliveryStatuses) return;
+
+            const key = String(conversationId);
+
+            // Store a partial message update. MessageHistory merges it
+            // with the complete message already loaded from REST.
+            setSocketMessagesByConversation((current) => {
+                const existing = current[key] || [];
+                const messageIndex = existing.findIndex(
+                    (item) => item._id === messageId
+                );
+
+                const updated = [...existing];
+                const statusUpdate = {
+                    _id: messageId,
+                    deliveryStatuses,
+                };
+
+                if (messageIndex >= 0) {
+                    updated[messageIndex] = {
+                        ...updated[messageIndex],
+                        ...statusUpdate,
+                    };
+                } else {
+                    updated.push(statusUpdate);
+                }
+
+                return {
+                    ...current,
+                    [key]: updated,
+                };
+            });
+        };
+
+        const handleConversationUpdated = ({ conversation } = {}) => {
+            if (!conversation?._id) return;
+
+            setConversations((current) => {
+                const updated = [
+                    conversation,
+                    ...current.filter(
+                        (item) => item._id !== conversation._id
+                    ),
+                ];
+
+                return updated.sort(
+                    (a, b) =>
+                        new Date(b.updatedAt).getTime() -
+                        new Date(a.updatedAt).getTime()
+                );
+            });
+
+            setSelectedConversation((current) =>
+                current?._id === conversation._id
+                    ? conversation
+                    : current
+            );
+        };
+
+        socket.on("message:new", handleNewMessage);
+        socket.on("message:status", handleMessageStatus);
+        socket.on("conversation:updated", handleConversationUpdated);
+
+        return () => {
+            socket.off("message:new", handleNewMessage);
+            socket.off("message:status", handleMessageStatus);
+            socket.off("conversation:updated", handleConversationUpdated);
+        };
+    }, [socket]);
+
 
     // Load conversations when the page mounts.
     useEffect(() => {
@@ -502,8 +617,8 @@ const Chat = () => {
                                         <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
                                             <span
                                                 className={`h-2 w-2 rounded-full ${isSelectedParticipantOnline
-                                                        ? "bg-emerald-500"
-                                                        : "bg-slate-300"
+                                                    ? "bg-emerald-500"
+                                                    : "bg-slate-300"
                                                     }`}
                                             />
                                             {isSelectedParticipantOnline ? "Online" : "Offline"}
@@ -580,11 +695,15 @@ const Chat = () => {
                                         conversationId={selectedConversation._id}
                                         currentUserId={user?._id}
                                         recipientId={selectedParticipant?._id}
-                                        syncedMessages={
-                                            messagesByConversation[
-                                            String(selectedConversation._id)
-                                            ] || []
-                                        }
+                                        syncedMessages={[
+                                            ...(messagesByConversation[
+                                                String(selectedConversation._id)
+                                            ] || []),
+
+                                            ...(socketMessagesByConversation[
+                                                String(selectedConversation._id)
+                                            ] || []),
+                                        ]}
                                     />
                                 </div>
                             </>

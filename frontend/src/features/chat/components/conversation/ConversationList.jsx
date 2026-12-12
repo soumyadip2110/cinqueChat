@@ -91,23 +91,30 @@ const ConversationList = ({
                 const lastMessage =
                     typeof conversation.lastMessage === "string"
                         ? conversation.lastMessage
-                        : conversation.lastMessage?.content;
+                        : conversation.lastMessage;
 
+                const lastMessagePreview =
+                    (typeof lastMessage === "string" ? lastMessage : lastMessage?.content) ||
+                    (lastMessage?.messageType === "image"
+                        ? "Photo"
+                        : lastMessage?.messageType === "file"
+                            ? "File"
+                            : "");
                 return (
                     <button
                         key={conversation._id}
                         type="button"
                         onClick={() => onSelectConversation(conversation)}
                         className={`flex w-full items-center gap-3 rounded-xl p-3 text-left transition ${isSelected
-                                ? "bg-blue-50"
-                                : "hover:bg-slate-50"
+                            ? "bg-blue-50"
+                            : "hover:bg-slate-50"
                             }`}
                     >
                         {/* Avatar */}
                         <div
                             className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${isSelected
-                                    ? "bg-blue-100 text-blue-700"
-                                    : "bg-slate-100 text-slate-600"
+                                ? "bg-blue-100 text-blue-700"
+                                : "bg-slate-100 text-slate-600"
                                 }`}
                         >
                             {getInitials(otherParticipant.username)}
@@ -125,8 +132,8 @@ const ConversationList = ({
                             <div className="flex items-center justify-between gap-2">
                                 <p
                                     className={`truncate text-sm ${isSelected
-                                            ? "font-semibold text-blue-900"
-                                            : "font-semibold text-slate-800"
+                                        ? "font-semibold text-blue-900"
+                                        : "font-semibold text-slate-800"
                                         }`}
                                 >
                                     {otherParticipant.username}
@@ -134,7 +141,7 @@ const ConversationList = ({
                             </div>
 
                             <p className="mt-1 truncate text-xs text-slate-500">
-                                {lastMessage ||
+                                {lastMessagePreview ||
                                     otherParticipant.email ||
                                     "Start a conversation"}
                             </p>

@@ -7,6 +7,7 @@ import User from "../models/user.model.js";
 import ApiError from "../utils/ApiError.js";
 import ApiResponse from "../utils/ApiResponse.js";
 import asyncHandler from "../utils/asyncHandler.js";
+import { publishMessageCreated, publishMessageStatus } from "../socket/messageEvents.js";
 
 // Create or retrieve a direct conversation.
 // The sorted participant key prevents duplicate conversations.
@@ -157,6 +158,8 @@ export const sendMessage = asyncHandler(async (req, res) => {
         clientMessageId,
     });
 
+    await publishMessageCreated(message._id);
+
     return res.status(201).json(
         new ApiResponse(
             201,
@@ -218,6 +221,8 @@ export const sendBulkMessages = asyncHandler(async (req, res) => {
                 // Associate all messages from this bulk operation.
                 forwardBatchId: clientMessageId,
             });
+
+            await publishMessageCreated(message._id);
 
             return {
                 recipientId,
@@ -458,6 +463,8 @@ export const markMessageDelivered = asyncHandler(
 
         const updatedMessage = await Message.findById(messageId);
 
+        await publishMessageStatus(updatedMessage._id);
+
         return res.status(200).json(
             new ApiResponse(
                 200,
@@ -519,6 +526,8 @@ export const markMessageRead = asyncHandler(
         }
 
         const updatedMessage = await Message.findById(messageId);
+
+        await publishMessageStatus(updatedMessage._id);
 
         return res.status(200).json(
             new ApiResponse(
