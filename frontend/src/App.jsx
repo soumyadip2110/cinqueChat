@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { Outlet } from "react-router-dom";
 
 import initializeAuth from "./utils/authInitializer";
+import SocketProvider from "./features/chat/context/SocketProvider";
 
 const App = () => {
 	const dispatch = useDispatch();
@@ -23,7 +24,11 @@ const App = () => {
 		);
 	}
 
-	return <Outlet />;
+	return (
+		<SocketProvider>
+			<Outlet />
+		</SocketProvider>
+	);
 };
 
 export default App;

@@ -16,6 +16,7 @@ const ConversationList = ({
     onSelectConversation,
     isLoading,
     error,
+    onlineUserIds = new Set(),
 }) => {
     if (isLoading) {
         return (
@@ -83,6 +84,10 @@ const ConversationList = ({
                 const isSelected =
                     conversation._id === selectedConversationId;
 
+                const isOnline = onlineUserIds.has(
+                    String(otherParticipant._id)
+                );
+
                 const lastMessage =
                     typeof conversation.lastMessage === "string"
                         ? conversation.lastMessage
@@ -100,12 +105,19 @@ const ConversationList = ({
                     >
                         {/* Avatar */}
                         <div
-                            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${isSelected
+                            className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${isSelected
                                     ? "bg-blue-100 text-blue-700"
                                     : "bg-slate-100 text-slate-600"
                                 }`}
                         >
                             {getInitials(otherParticipant.username)}
+
+                            {isOnline && (
+                                <span
+                                    className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-500"
+                                    title="Online"
+                                />
+                            )}
                         </div>
 
                         {/* Conversation details */}

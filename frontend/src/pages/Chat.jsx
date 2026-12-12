@@ -1,30 +1,19 @@
 import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
-import {
-    ArrowLeft,
-    LogOut,
-    MessageCircle,
-    Plus,
-    RefreshCw,
-    Search,
-    Users,
-    X,
-} from "lucide-react";
+import { ArrowLeft, LogOut, MessageCircle, Plus, RefreshCw, Search, Users, X } from "lucide-react";
 
-import { logoutUser } from "../api/auth.api";
-import { searchUsers } from "../api/user.api";
-import {
-    getConversations,
-    createOrGetDirectConversation,
-} from "../api/conversation.api";
+import { logoutUser } from "../api/auth.api.js";
+import { searchUsers } from "../api/user.api.js";
+import { getConversations, createOrGetDirectConversation } from "../api/conversation.api.js";
 
-import { usePendingMessageSync } from "../features/chat/hooks/usePendingMessageSync";
-import { clearAuth } from "../features/auth/authSlice";
+import { usePendingMessageSync } from "../features/chat/hooks/usePendingMessageSync.js";
+import { clearAuth } from "../features/auth/authSlice.js";
 
 import ConversationList from "../features/chat/components/conversation/ConversationList.jsx";
 import MessageHistory from "../features/chat/components/chat/MessageHistory.jsx";
 import BulkMessageComposer from "../features/chat/components/chat/BulkMessageComposer.jsx";
+import { useSocket } from "../features/chat/context/SocketProvider.jsx";
 
 const getInitials = (name = "") => {
     return name
@@ -47,6 +36,7 @@ const Chat = () => {
     const navigate = useNavigate();
 
     const user = useSelector((state) => state.auth.user);
+    const { onlineUserIds } = useSocket();
 
     const {
         messagesByConversation,
@@ -220,6 +210,10 @@ const Chat = () => {
     const selectedParticipant = getOtherParticipant(
         selectedConversation,
         user?._id
+    );
+
+    const isSelectedParticipantOnline = onlineUserIds.has(
+        String(selectedParticipant?._id)
     );
 
     const isSearchingForUsers = query.trim().length >= 2;
@@ -458,14 +452,11 @@ const Chat = () => {
                                     <ConversationList
                                         conversations={conversations}
                                         currentUserId={user?._id}
-                                        selectedConversationId={
-                                            selectedConversation?._id
-                                        }
-                                        onSelectConversation={
-                                            handleSelectConversation
-                                        }
+                                        selectedConversationId={selectedConversation?._id}
+                                        onSelectConversation={handleSelectConversation}
                                         isLoading={isLoadingConversations}
                                         error={conversationError}
+                                        onlineUserIds={onlineUserIds}
                                     />
                                 </div>
                             )}
@@ -508,8 +499,14 @@ const Chat = () => {
                                             {selectedParticipant?.username ||
                                                 "Conversation"}
                                         </h2>
-                                        <p className="mt-0.5 text-xs text-slate-500">
-                                            Direct conversation
+                                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+                                            <span
+                                                className={`h-2 w-2 rounded-full ${isSelectedParticipantOnline
+                                                        ? "bg-emerald-500"
+                                                        : "bg-slate-300"
+                                                    }`}
+                                            />
+                                            {isSelectedParticipantOnline ? "Online" : "Offline"}
                                         </p>
                                     </div>
                                 </div>
