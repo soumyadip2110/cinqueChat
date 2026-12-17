@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, LogOut, MessageCircle, Plus, RefreshCw, Search, Users, X } from "lucide-react";
 
 import { logoutUser } from "../api/auth.api.js";
-import { searchUsers } from "../api/user.api.js";
-import { getConversations, createOrGetDirectConversation } from "../api/conversation.api.js";
+import { createOrGetDirectConversation } from "../api/conversation.api.js";
 
 import { usePendingMessageSync } from "../features/chat/hooks/usePendingMessageSync.js";
 import { clearAuth } from "../features/auth/authSlice.js";
+import { useChatSocketEvents } from "../features/chat/hooks/useChatSocketEvents.js";
+import { useUserSearch } from "../features/chat/hooks/useUserSearch.js";
+import { useConversations } from "../features/chat/hooks/useConversations.js";
 
 import ConversationList from "../features/chat/components/conversation/ConversationList.jsx";
 import MessageHistory from "../features/chat/components/chat/MessageHistory.jsx";
@@ -37,7 +39,6 @@ const Chat = () => {
 
     const user = useSelector((state) => state.auth.user);
     const { socket, onlineUserIds } = useSocket();
-    const [socketMessagesByConversation, setSocketMessagesByConversation] = useState({});
 
     const {
         messagesByConversation,
@@ -52,211 +53,36 @@ const Chat = () => {
     const [logoutError, setLogoutError] = useState("");
 
     // User search state
-    const [query, setQuery] = useState("");
-    const [users, setUsers] = useState([]);
-    const [selectedUser, setSelectedUser] = useState(null);
-    const [isSearching, setIsSearching] = useState(false);
-    const [searchError, setSearchError] = useState("");
+    const {
+        query,
+        setQuery,
+        users,
+        selectedUser,
+        setSelectedUser,
+        isSearching,
+        searchError,
+    } = useUserSearch();
 
     // Conversation state
-    const [conversations, setConversations] = useState([]);
+    const {
+        conversations,
+        setConversations,
+        isLoadingConversations,
+        conversationError,
+        setConversationError,
+    } = useConversations();
+
     const [selectedConversation, setSelectedConversation] = useState(null);
-    const [isLoadingConversations, setIsLoadingConversations] = useState(true);
-    const [conversationError, setConversationError] = useState("");
+
     const [actionError, setActionError] = useState("");
     const [isOpeningConversation, setIsOpeningConversation] = useState(false);
     const [isBulkComposerOpen, setIsBulkComposerOpen] = useState(false);
 
-
-    useEffect(() => {
-        if (!socket) return;
-
-        const handleNewMessage = ({ message } = {}) => {
-            if (!message?._id) return;
-
-            const conversationId = String(
-                message.conversationId?._id ||
-                message.conversationId
-            );
-
-            if (!conversationId || conversationId === "undefined") return;
-
-            setSocketMessagesByConversation((current) => {
-                const existing = current[conversationId] || [];
-                const messageIndex = existing.findIndex(
-                    (item) => item._id === message._id
-                );
-
-                const updated = [...existing];
-
-                if (messageIndex >= 0) {
-                    updated[messageIndex] = {
-                        ...updated[messageIndex],
-                        ...message,
-                    };
-                } else {
-                    updated.push(message);
-                }
-
-                return {
-                    ...current,
-                    [conversationId]: updated,
-                };
-            });
-        };
-
-        const handleMessageStatus = ({
-            messageId,
-            conversationId,
-            deliveryStatuses,
-        } = {}) => {
-            if (!messageId || !conversationId || !deliveryStatuses) return;
-
-            const key = String(conversationId);
-
-            // Store a partial message update. MessageHistory merges it
-            // with the complete message already loaded from REST.
-            setSocketMessagesByConversation((current) => {
-                const existing = current[key] || [];
-                const messageIndex = existing.findIndex(
-                    (item) => item._id === messageId
-                );
-
-                const updated = [...existing];
-                const statusUpdate = {
-                    _id: messageId,
-                    deliveryStatuses,
-                };
-
-                if (messageIndex >= 0) {
-                    updated[messageIndex] = {
-                        ...updated[messageIndex],
-                        ...statusUpdate,
-                    };
-                } else {
-                    updated.push(statusUpdate);
-                }
-
-                return {
-                    ...current,
-                    [key]: updated,
-                };
-            });
-        };
-
-        const handleConversationUpdated = ({ conversation } = {}) => {
-            if (!conversation?._id) return;
-
-            setConversations((current) => {
-                const updated = [
-                    conversation,
-                    ...current.filter(
-                        (item) => item._id !== conversation._id
-                    ),
-                ];
-
-                return updated.sort(
-                    (a, b) =>
-                        new Date(b.updatedAt).getTime() -
-                        new Date(a.updatedAt).getTime()
-                );
-            });
-
-            setSelectedConversation((current) =>
-                current?._id === conversation._id
-                    ? conversation
-                    : current
-            );
-        };
-
-        socket.on("message:new", handleNewMessage);
-        socket.on("message:status", handleMessageStatus);
-        socket.on("conversation:updated", handleConversationUpdated);
-
-        return () => {
-            socket.off("message:new", handleNewMessage);
-            socket.off("message:status", handleMessageStatus);
-            socket.off("conversation:updated", handleConversationUpdated);
-        };
-    }, [socket]);
-
-
-    // Load conversations when the page mounts.
-    useEffect(() => {
-        let isMounted = true;
-
-        const loadConversations = async () => {
-            try {
-                const results = await getConversations();
-
-                if (isMounted) {
-                    setConversations(results);
-                }
-            } catch (error) {
-                if (isMounted) {
-                    setConversationError(
-                        error.response?.data?.message ||
-                        "Unable to load conversations. Please try again."
-                    );
-                }
-            } finally {
-                if (isMounted) {
-                    setIsLoadingConversations(false);
-                }
-            }
-        };
-
-        loadConversations();
-
-        return () => {
-            isMounted = false;
-        };
-    }, []);
-
-    // Search users with debounce and cancel outdated requests.
-    useEffect(() => {
-        const trimmedQuery = query.trim();
-
-        setUsers([]);
-        setSelectedUser(null);
-        setSearchError("");
-
-        if (trimmedQuery.length < 2) {
-            setIsSearching(false);
-            return;
-        }
-
-        const controller = new AbortController();
-
-        setIsSearching(true);
-
-        const timeoutId = setTimeout(async () => {
-            try {
-                const results = await searchUsers(
-                    trimmedQuery,
-                    controller.signal
-                );
-
-                setUsers(results);
-            } catch (error) {
-                if (!controller.signal.aborted) {
-                    setSearchError(
-                        error.response?.data?.message ||
-                        "Unable to search users. Please try again."
-                    );
-                }
-            } finally {
-                if (!controller.signal.aborted) {
-                    setIsSearching(false);
-                }
-            }
-        }, 300);
-
-        return () => {
-            clearTimeout(timeoutId);
-            controller.abort();
-        };
-    }, [query]);
+    const socketMessagesByConversation = useChatSocketEvents({
+        socket,
+        setConversations,
+        setSelectedConversation,
+    });
 
     const handleLogout = async () => {
         setLogoutError("");
