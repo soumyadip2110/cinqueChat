@@ -9,12 +9,13 @@ import {
     markMessageRead,
 } from "../controllers/message.controller.js";
 
-import verifyJWT from "../middlewares/auth.middleware.js";
-import validate from "../middlewares/validate.middleware.js";
-
 import { uploadConversationAttachment, getConversationAttachmentUrl } from "../controllers/attachment.controller.js";
 
+import verifyJWT from "../middlewares/auth.middleware.js";
+import validate from "../middlewares/validate.middleware.js";
+import verifyConversationParticipant from "../middlewares/verifyConversationParticipant.middleware.js";
 import uploadAttachment from "../middlewares/attachmentUpload.middleware.js";
+
 import { attachmentUploadLimiter } from "../middlewares/rateLimit.middleware.js";
 
 import {
@@ -33,6 +34,7 @@ router.use(verifyJWT);
 router.post(
     "/:conversationId/attachments",
     attachmentUploadLimiter,
+    verifyConversationParticipant,
     uploadAttachment,
     uploadConversationAttachment
 );

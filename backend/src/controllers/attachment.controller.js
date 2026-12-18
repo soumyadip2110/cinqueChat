@@ -65,14 +65,10 @@ const updateConversationLastMessage = async (conversationId, message) => {
 
 export const uploadConversationAttachment = asyncHandler(
     async (req, res) => {
-        const { conversationId } = req.params;
         const { clientMessageId } = req.body;
         const senderId = req.user._id;
+        const conversation = req.conversation;
         const file = req.file;
-
-        if (!mongoose.Types.ObjectId.isValid(conversationId)) {
-            throw new ApiError(400, "Invalid conversation ID.");
-        }
 
         if (
             typeof clientMessageId !== "string" ||
@@ -84,18 +80,6 @@ export const uploadConversationAttachment = asyncHandler(
 
         if (!file) {
             throw new ApiError(400, "Please select a file to upload.");
-        }
-
-        const conversation = await Conversation.findOne({
-            _id: conversationId,
-            participants: senderId,
-        });
-
-        if (!conversation) {
-            throw new ApiError(
-                404,
-                "Conversation not found or access denied."
-            );
         }
 
         const recipientId = conversation.participants.find(
@@ -317,7 +301,9 @@ export const getConversationAttachmentUrl = asyncHandler(
             );
         }
 
-        const format = attachment.format || attachment.originalName?.split(".").pop()?.toLowerCase();
+        const format =
+            attachment.format ||
+            attachment.originalName?.split(".").pop()?.toLowerCase();
 
         if (!attachment.publicId || !format) {
             console.error(
