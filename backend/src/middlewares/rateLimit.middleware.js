@@ -29,6 +29,6 @@ export const loginLimiter = createRateLimiter(
 );
 
 export const refreshLimiter = createRateLimiter(
-    30,
+    200,
     "Too many refresh attempts. Please try again later."
 );

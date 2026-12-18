@@ -17,7 +17,6 @@ const shouldSkipRefresh = (url = "") =>
     excludedEndpoints.some((endpoint) => url.includes(endpoint));
 
 const setupAxiosInterceptors = (store) => {
-    // Attach the current access token to requests.
     api.interceptors.request.use(
         (config) => {
             const accessToken = store.getState().auth.accessToken;
@@ -31,7 +30,6 @@ const setupAxiosInterceptors = (store) => {
         (error) => Promise.reject(error)
     );
 
-    // Refresh the token after an eligible 401 response.
     api.interceptors.response.use(
         (response) => response,
 
@@ -50,7 +48,6 @@ const setupAxiosInterceptors = (store) => {
             originalRequest._retry = true;
 
             try {
-                // Concurrent 401 responses share this same promise.
                 if (!refreshPromise) {
                     refreshPromise = api
                         .post("/auth/refresh-access-token")
@@ -62,7 +59,9 @@ const setupAxiosInterceptors = (store) => {
                             return accessToken;
                         })
                         .catch((refreshError) => {
-                            store.dispatch(clearAuth());
+                            if (refreshError.response?.status === 401) {
+                                store.dispatch(clearAuth());
+                            }
                             throw refreshError;
                         })
                         .finally(() => {
@@ -76,7 +75,6 @@ const setupAxiosInterceptors = (store) => {
                 originalRequest.headers.Authorization =
                     `Bearer ${newAccessToken}`;
 
-                // Retry the original request exactly once.
                 return api(originalRequest);
             } catch (refreshError) {
                 return Promise.reject(refreshError);

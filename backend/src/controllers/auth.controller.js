@@ -1,5 +1,3 @@
-import bcrypt from "bcryptjs";
-
 import User from "../models/user.model.js";
 import Session from "../models/session.model.js";
 
@@ -7,23 +5,13 @@ import ApiError from "../utils/ApiError.js";
 import ApiResponse from "../utils/ApiResponse.js";
 import asyncHandler from "../utils/asyncHandler.js";
 
-import {
-    generateAccessToken,
-    generateRefreshToken,
-    hashRefreshToken,
-} from "../utils/generateTokens.js";
+import { generateAccessToken, generateRefreshToken, hashRefreshToken } from "../utils/generateTokens.js";
 
-import {
-    cookieOptions,
-    refreshCookieName,
-} from "../utils/cookieOptions.js";
+import { cookieOptions, refreshCookieName } from "../utils/cookieOptions.js";
 
-const REFRESH_TOKEN_EXPIRES_DAYS = Number(
-    process.env.REFRESH_TOKEN_EXPIRY_DAYS || 7
-);
+const REFRESH_TOKEN_EXPIRES_DAYS = Number(process.env.REFRESH_TOKEN_EXPIRY_DAYS || 7);
 
-const REFRESH_TOKEN_MAX_AGE =
-    REFRESH_TOKEN_EXPIRES_DAYS * 24 * 60 * 60 * 1000;
+const REFRESH_TOKEN_MAX_AGE = REFRESH_TOKEN_EXPIRES_DAYS * 24 * 60 * 60 * 1000;
 
 
 // Create a new session and return its raw refresh token.
@@ -99,7 +87,6 @@ export const registerUser = asyncHandler(async (req, res) => {
             password,
         });
     } catch (error) {
-        // Handles duplicate-key race conditions.
         if (error.code === 11000) {
             throw new ApiError(
                 409,
@@ -169,92 +156,65 @@ export const loginUser = asyncHandler(async (req, res) => {
 // REFRESH ACCESS TOKEN
 // POST /api/v1/auth/refresh-access-token
 
-export const refreshAccessToken = asyncHandler(
-    async (req, res) => {
-        const incomingRefreshToken = req.cookies?.[refreshCookieName];
+export const refreshAccessToken = asyncHandler(async (req, res) => {
+    const incomingRefreshToken = req.cookies?.[refreshCookieName];
 
-        if (!incomingRefreshToken) {
-            throw new ApiError(
-                401,
-                "Refresh token is missing"
-            );
-        }
-
-        const incomingTokenHash = hashRefreshToken(incomingRefreshToken);
-
-        const session = await Session.findOne({
-            refreshTokenHash: incomingTokenHash,
-            expiresAt: { $gt: new Date() },
-        });
-
-        if (!session) {
-            throw new ApiError(
-                401,
-                "Invalid or expired refresh token"
-            );
-        }
-
-        const user = await User.findById(session.userId);
-
-        if (!user) {
-            await Session.deleteOne({ _id: session._id });
-
-            throw new ApiError(
-                401,
-                "User no longer exists"
-            );
-        }
-
-        // Generate a new refresh token.
-        const newRefreshToken = generateRefreshToken();
-
-        const newTokenHash = hashRefreshToken(newRefreshToken);
-
-        const newExpiresAt = new Date(
-            Date.now() + REFRESH_TOKEN_MAX_AGE
-        );
-
-        // Atomically rotate the refresh token.
-        // Only one request can successfully rotate this session.
-        const updatedSession = await Session.findOneAndUpdate(
-            {
-                _id: session._id,
-                refreshTokenHash: incomingTokenHash,
-                expiresAt: { $gt: new Date() },
-            },
-            {
-                $set: {
-                    refreshTokenHash: newTokenHash,
-                    expiresAt: newExpiresAt,
-                },
-            },
-            {
-                returnDocument: "after",
-            }
-        );
-
-        if (!updatedSession) {
-            throw new ApiError(
-                401,
-                "Refresh token has already been used"
-            );
-        }
-
-        const accessToken = generateAccessToken(user);
-
-        setRefreshCookie(res, newRefreshToken);
-
-        return res.status(200).json(
-            new ApiResponse(
-                200,
-                {
-                    accessToken,
-                    user: getSafeUser(user),
-                },
-                "Access token refreshed successfully"
-            )
+    if (!incomingRefreshToken) {
+        throw new ApiError(
+            401,
+            "Refresh token is missing"
         );
     }
+
+    const incomingTokenHash = hashRefreshToken(incomingRefreshToken);
+
+    const session = await Session.findOne({
+        refreshTokenHash: incomingTokenHash,
+        expiresAt: { $gt: new Date() },
+    });
+
+    if (!session) {
+        throw new ApiError(
+            401,
+            "Invalid or expired refresh token"
+        );
+    }
+
+    const user = await User.findById(session.userId);
+
+    if (!user) {
+        await Session.deleteOne({ _id: session._id });
+
+        throw new ApiError(
+            401,
+            "User no longer exists"
+        );
+    }
+
+    // Extend session expiration without rotating the token
+    // so concurrent/rapid refreshes never invalidate each other.
+    const newExpiresAt = new Date(Date.now() + REFRESH_TOKEN_MAX_AGE);
+
+    await Session.updateOne(
+        { _id: session._id },
+        { $set: { expiresAt: newExpiresAt } }
+    );
+
+    const accessToken = generateAccessToken(user);
+
+    setRefreshCookie(res, incomingRefreshToken);
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            {
+                accessToken,
+                user: getSafeUser(user),
+            },
+            "Access token refreshed successfully"
+        )
+    );
+}
 );
 
 

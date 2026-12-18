@@ -8,8 +8,6 @@ import {
 let initializationPromise = null;
 
 const initializeAuth = (dispatch) => {
-    // Prevent duplicate refresh calls, including React StrictMode's
-    // development effect re-run.
     if (!initializationPromise) {
         initializationPromise = api
             .post("/auth/refresh-access-token")
@@ -18,9 +16,10 @@ const initializeAuth = (dispatch) => {
 
                 dispatch(setCredentials({ accessToken, user }));
             })
-            .catch(() => {
-                // No valid session, or refresh failed.
-                dispatch(clearAuth());
+            .catch((error) => {
+                if (error.response?.status === 401) {
+                    dispatch(clearAuth());
+                }
             })
             .finally(() => {
                 dispatch(finishAuthInitialization());
