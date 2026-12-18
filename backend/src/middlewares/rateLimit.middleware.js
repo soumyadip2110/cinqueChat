@@ -32,3 +32,21 @@ export const refreshLimiter = createRateLimiter(
     200,
     "Too many refresh attempts. Please try again later."
 );
+
+export const attachmentUploadLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+
+    keyGenerator: (req) => req.user._id.toString(),
+
+    standardHeaders: true,
+    legacyHeaders: false,
+
+    handler: (req, res) => {
+        return res.status(429).json({
+            success: false,
+            message:
+                "Too many attachment uploads. Please try again after 15 minutes.",
+        });
+    },
+});

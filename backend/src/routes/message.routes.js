@@ -15,6 +15,7 @@ import validate from "../middlewares/validate.middleware.js";
 import { uploadConversationAttachment, getConversationAttachmentUrl } from "../controllers/attachment.controller.js";
 
 import uploadAttachment from "../middlewares/attachmentUpload.middleware.js";
+import { attachmentUploadLimiter } from "../middlewares/rateLimit.middleware.js";
 
 import {
     sendMessageSchema,
@@ -31,6 +32,7 @@ router.use(verifyJWT);
 // Upload an attachment to a conversation.
 router.post(
     "/:conversationId/attachments",
+    attachmentUploadLimiter,
     uploadAttachment,
     uploadConversationAttachment
 );

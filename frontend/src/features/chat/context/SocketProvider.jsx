@@ -20,9 +20,7 @@ const SocketProvider = ({ children }) => {
     );
 
     const [socket, setSocket] = useState(null);
-    const [onlineUserIds, setOnlineUserIds] = useState(
-        () => new Set()
-    );
+    const [onlineUserIds, setOnlineUserIds] = useState(() => new Set());
 
     const refreshPromiseRef = useRef(null);
 
@@ -110,7 +108,10 @@ const SocketProvider = ({ children }) => {
                         );
                     })
                     .catch((refreshError) => {
-                        dispatch(clearAuth());
+                        if (refreshError.response?.status === 401) {
+                            dispatch(clearAuth());
+                        }
+
                         throw refreshError;
                     })
                     .finally(() => {
