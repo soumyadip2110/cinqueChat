@@ -49,48 +49,8 @@ const SocketProvider = ({ children }) => {
             },
         });
 
-        // Receive the initial online contacts list.
-        socketInstance.on(
-            "presence:snapshot",
-            ({ onlineUserIds: userIds = [] } = {}) => {
-                setOnlineUserIds(
-                    new Set(userIds.map(String))
-                );
-            }
-        );
-
-        // Apply subsequent presence changes.
-        socketInstance.on(
-            "presence:update",
-            ({ userId, status } = {}) => {
-                if (!userId) return;
-
-                setOnlineUserIds((currentIds) => {
-                    const updatedIds = new Set(currentIds);
-
-                    if (status === "online") {
-                        updatedIds.add(String(userId));
-                    } else if (status === "offline") {
-                        updatedIds.delete(String(userId));
-                    }
-
-                    return updatedIds;
-                });
-            }
-        );
-
-        // If the access token has expired, refresh it once.
-        // Updating Redux credentials will recreate the socket
-        // with the new access token.
-        socketInstance.on("connect_error", async (error) => {
-            if (
-                error.message !== "Unauthorized socket connection."
-            ) {
-                return;
-            }
-
-            // Stop automatic reconnection attempts with the
-            // rejected access token.
+        // Refresh the access token and let Redux recreate the socket.
+        const refreshSocketSession = async () => {
             socketInstance.disconnect();
 
             if (!refreshPromiseRef.current) {
@@ -122,7 +82,52 @@ const SocketProvider = ({ children }) => {
             try {
                 await refreshPromiseRef.current;
             } catch {
-                // Authentication state has already been cleared.
+                // Authentication is cleared only for HTTP 401.
+                // Transient failures do not automatically log the user out.
+            }
+        };
+
+        // Receive the initial online contacts list.
+        socketInstance.on(
+            "presence:snapshot",
+            ({ onlineUserIds: userIds = [] } = {}) => {
+                setOnlineUserIds(
+                    new Set(userIds.map(String))
+                );
+            }
+        );
+
+        // Apply subsequent presence changes.
+        socketInstance.on(
+            "presence:update",
+            ({ userId, status } = {}) => {
+                if (!userId) return;
+
+                setOnlineUserIds((currentIds) => {
+                    const updatedIds = new Set(currentIds);
+
+                    if (status === "online") {
+                        updatedIds.add(String(userId));
+                    } else if (status === "offline") {
+                        updatedIds.delete(String(userId));
+                    }
+
+                    return updatedIds;
+                });
+            }
+        );
+
+        // Handle access-token expiry reported by the server.
+        socketInstance.on("auth:token-expired", () => {
+            refreshSocketSession();
+        });
+
+        // Handle rejected access tokens during connection.
+        socketInstance.on("connect_error", (error) => {
+            if (
+                error.message === "Unauthorized socket connection."
+            ) {
+                refreshSocketSession();
             }
         });
 

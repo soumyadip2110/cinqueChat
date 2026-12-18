@@ -62,7 +62,11 @@ export const initializeSocket = (httpServer) => {
                 process.env.ACCESS_TOKEN_SECRET
             );
 
-            const user = await User.findById(decodedToken?._id)
+            if (!decodedToken?._id || !decodedToken?.exp) {
+                return next(new Error("Unauthorized socket connection."));
+            }
+
+            const user = await User.findById(decodedToken._id)
                 .select("_id");
 
             if (!user) {
@@ -70,6 +74,7 @@ export const initializeSocket = (httpServer) => {
             }
 
             socket.data.userId = user._id.toString();
+            socket.data.tokenExpiresAt = decodedToken.exp * 1000;
 
             next();
         } catch {
@@ -93,6 +98,20 @@ export const initializeSocket = (httpServer) => {
 
         // Every user's sockets join the same private room.
         socket.join(getUserRoom(userId));
+
+        // Disconnect this socket when its access token expires.
+        let disconnectTimer;
+
+        const tokenExpiryTimer = setTimeout(() => {
+            socket.emit("auth:token-expired");
+
+            // Allow the client time to receive the expiry event.
+            disconnectTimer = setTimeout(() => {
+                if (socket.connected) {
+                    socket.disconnect(true);
+                }
+            }, 1000);
+        }, Math.max(0, socket.data.tokenExpiresAt - Date.now()));
 
         // Send the connecting user a snapshot of online contacts.
         getOnlineContactIds(userId)
@@ -121,6 +140,9 @@ export const initializeSocket = (httpServer) => {
         }
 
         socket.on("disconnect", () => {
+            clearTimeout(tokenExpiryTimer);
+            clearTimeout(disconnectTimer);
+
             const currentSockets = onlineUsers.get(userId);
 
             if (!currentSockets) return;
