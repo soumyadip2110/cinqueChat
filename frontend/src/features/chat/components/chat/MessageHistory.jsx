@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { ArrowDown, Check, CheckCheck, Download, FileText, LoaderCircle, RefreshCw } from "lucide-react";
+import { ArrowDown, Check, CheckCheck, Download, FileText, LoaderCircle, RefreshCw, Maximize2, X } from "lucide-react";
 
 import { getConversationAttachmentUrl } from "../../../../api/message.api.js";
 
@@ -68,10 +68,18 @@ const isNearBottom = (container) => {
 };
 
 // Loads an image through the authenticated, short-lived delivery URL.
-const MessageImage = ({ messageId, attachment, attachmentIndex, onMediaLoad }) => {
+const MessageImage = ({
+    messageId,
+    attachment,
+    attachmentIndex,
+    onMediaLoad,
+}) => {
     const [imageUrl, setImageUrl] = useState("");
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState("");
+    const [isFullscreen, setIsFullscreen] = useState(false);
+    const [isDownloading, setIsDownloading] = useState(false);
+    const [downloadError, setDownloadError] = useState("");
 
     const loadImage = useCallback(async () => {
         setIsLoading(true);
@@ -99,9 +107,74 @@ const MessageImage = ({ messageId, attachment, attachmentIndex, onMediaLoad }) =
         loadImage();
     }, [loadImage]);
 
+    useEffect(() => {
+        if (!isFullscreen) return;
+
+        const handleKeyDown = (event) => {
+            if (event.key === "Escape") {
+                setIsFullscreen(false);
+            }
+        };
+
+        document.addEventListener("keydown", handleKeyDown);
+
+        return () => {
+            document.removeEventListener("keydown", handleKeyDown);
+        };
+    }, [isFullscreen]);
+
     const handleImageError = () => {
         setImageUrl("");
         setError("Image could not be displayed.");
+    };
+
+    const handleDownload = async () => {
+        if (isDownloading) return;
+
+        setIsDownloading(true);
+        setDownloadError("");
+
+        let objectUrl;
+
+        try {
+            const data = await getConversationAttachmentUrl({
+                messageId,
+                attachmentIndex,
+                download: true,
+            });
+
+            const response = await fetch(data.url);
+
+            if (!response.ok) {
+                throw new Error("Image download failed.");
+            }
+
+            const blob = await response.blob();
+            objectUrl = URL.createObjectURL(blob);
+
+            const link = document.createElement("a");
+            link.href = objectUrl;
+            link.download =
+                data.fileName ||
+                attachment.originalName ||
+                "image";
+
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        } catch (err) {
+            setDownloadError(
+                err.response?.data?.message ||
+                err.message ||
+                "Unable to download image."
+            );
+        } finally {
+            if (objectUrl) {
+                setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+            }
+
+            setIsDownloading(false);
+        }
     };
 
     if (isLoading) {
@@ -135,14 +208,86 @@ const MessageImage = ({ messageId, attachment, attachmentIndex, onMediaLoad }) =
     }
 
     return (
-        <img
-            src={imageUrl}
-            alt={attachment.originalName || "Shared image"}
-            loading="lazy"
-            onLoad={onMediaLoad}
-            onError={handleImageError}
-            className="max-h-80 max-w-full rounded-xl object-contain"
-        />
+        <>
+            {/* Chat image preview */}
+            <div className="group relative w-fit max-w-full">
+                <button
+                    type="button"
+                    onClick={() => setIsFullscreen(true)}
+                    aria-label="View image fullscreen"
+                    className="relative block cursor-zoom-in overflow-hidden rounded-xl"
+                >
+                    <img
+                        src={imageUrl}
+                        alt={attachment.originalName || "Shared image"}
+                        loading="lazy"
+                        onLoad={onMediaLoad}
+                        onError={handleImageError}
+                        className="max-h-80 max-w-full rounded-xl object-contain"
+                    />
+
+                    <span className="absolute bottom-2 right-2 rounded-lg bg-black/60 p-2 text-white opacity-0 transition group-hover:opacity-100">
+                        <Maximize2 size={17} />
+                    </span>
+                </button>
+            </div>
+
+            {/* Fullscreen image viewer */}
+            {isFullscreen && (
+                <div
+                    className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-4"
+                    onClick={() => setIsFullscreen(false)}
+                >
+                    {/* Toolbar */}
+                    <div
+                        className="absolute right-4 top-4 z-10 flex items-center gap-3"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <button
+                            type="button"
+                            onClick={handleDownload}
+                            disabled={isDownloading}
+                            aria-label="Download image"
+                            title="Download image"
+                            className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 disabled:opacity-50"
+                        >
+                            {isDownloading ? (
+                                <LoaderCircle
+                                    size={21}
+                                    className="animate-spin"
+                                />
+                            ) : (
+                                <Download size={21} />
+                            )}
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setIsFullscreen(false)}
+                            aria-label="Close fullscreen viewer"
+                            title="Close"
+                            className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+                        >
+                            <X size={23} />
+                        </button>
+                    </div>
+
+                    {/* Image */}
+                    <img
+                        src={imageUrl}
+                        alt={attachment.originalName || "Shared image"}
+                        onClick={(event) => event.stopPropagation()}
+                        className="max-h-full max-w-full select-none object-contain"
+                    />
+
+                    {downloadError && (
+                        <p className="absolute bottom-5 rounded-lg bg-red-600 px-4 py-2 text-sm text-white">
+                            {downloadError}
+                        </p>
+                    )}
+                </div>
+            )}
+        </>
     );
 };
 
