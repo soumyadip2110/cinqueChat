@@ -9,6 +9,39 @@ const getInitials = (name = "") => {
         .join("");
 };
 
+const getLastMessagePreview = (conversation, currentUserId) => {
+    const lastMessage = conversation.lastMessage;
+
+    // An unpopulated ObjectId/string is not a usable message.
+    if (!lastMessage || typeof lastMessage !== "object") {
+        return "";
+    }
+
+    const content = lastMessage.content?.trim();
+
+    let preview = content || "";
+
+    if (!preview) {
+        if (lastMessage.messageType === "image") {
+            preview = "🖼️Photo";
+        } else if (lastMessage.messageType === "file") {
+            preview = "🔗File";
+        } else if (lastMessage.attachments?.length > 0) {
+            preview = "🔗Attachment";
+        }
+    }
+
+    if (!preview) return "";
+
+    const senderId = lastMessage.sender?._id || lastMessage.sender;
+
+    const sentByCurrentUser =
+        senderId &&
+        String(senderId) === String(currentUserId);
+
+    return sentByCurrentUser ? `You: ${preview}` : preview;
+};
+
 const ConversationList = ({
     conversations = [],
     currentUserId,
@@ -27,6 +60,7 @@ const ConversationList = ({
                         className="flex animate-pulse items-center gap-3 rounded-xl p-3"
                     >
                         <div className="h-11 w-11 shrink-0 rounded-full bg-slate-100" />
+
                         <div className="min-w-0 flex-1 space-y-2">
                             <div className="h-3 w-2/3 rounded bg-slate-100" />
                             <div className="h-2.5 w-1/2 rounded bg-slate-100" />
@@ -43,6 +77,7 @@ const ConversationList = ({
                 <p className="text-sm font-medium text-red-700">
                     Unable to load conversations
                 </p>
+
                 <p className="mt-1 text-xs leading-5 text-red-600">
                     {error}
                 </p>
@@ -77,7 +112,10 @@ const ConversationList = ({
                         String(currentUserId)
                 );
 
-                if (!otherParticipant || typeof otherParticipant !== "object") {
+                if (
+                    !otherParticipant ||
+                    typeof otherParticipant !== "object"
+                ) {
                     return null;
                 }
 
@@ -88,18 +126,11 @@ const ConversationList = ({
                     String(otherParticipant._id)
                 );
 
-                const lastMessage =
-                    typeof conversation.lastMessage === "string"
-                        ? conversation.lastMessage
-                        : conversation.lastMessage;
+                const lastMessagePreview = getLastMessagePreview(
+                    conversation,
+                    currentUserId
+                );
 
-                const lastMessagePreview =
-                    (typeof lastMessage === "string" ? lastMessage : lastMessage?.content) ||
-                    (lastMessage?.messageType === "image"
-                        ? "Photo"
-                        : lastMessage?.messageType === "file"
-                            ? "File"
-                            : "");
                 return (
                     <button
                         key={conversation._id}

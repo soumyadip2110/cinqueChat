@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 
-export const useChatSocketEvents = ({ socket, setConversations, setSelectedConversation }) => {
+export const useChatSocketEvents = ({
+    socket,
+    currentUserId,
+    acknowledgeReceivedMessage,
+    setConversations,
+    setSelectedConversation,
+}) => {
     const [socketMessagesByConversation, setSocketMessagesByConversation] = useState({});
 
     useEffect(() => {
@@ -15,6 +21,18 @@ export const useChatSocketEvents = ({ socket, setConversations, setSelectedConve
             );
 
             if (!conversationId || conversationId === "undefined") return;
+
+            // A message received from another sender must be acknowledged
+            // even when its conversation is not currently open.
+            const senderId = message.sender?._id || message.sender;
+
+            if (
+                currentUserId &&
+                senderId &&
+                String(senderId) !== String(currentUserId)
+            ) {
+                acknowledgeReceivedMessage?.(message);
+            }
 
             setSocketMessagesByConversation((current) => {
                 const existing = current[conversationId] || [];
@@ -116,7 +134,13 @@ export const useChatSocketEvents = ({ socket, setConversations, setSelectedConve
             socket.off("message:status", handleMessageStatus);
             socket.off("conversation:updated", handleConversationUpdated);
         };
-    }, [socket, setConversations, setSelectedConversation]);
+    }, [
+        socket,
+        currentUserId,
+        acknowledgeReceivedMessage,
+        setConversations,
+        setSelectedConversation,
+    ]);
 
     return socketMessagesByConversation;
 };

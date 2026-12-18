@@ -47,6 +47,7 @@ const Chat = () => {
         syncNow,
         failedDeliveryIds,
         retryFailedDeliveries,
+        acknowledgeReceivedMessage,
     } = usePendingMessageSync();
 
     const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -69,7 +70,6 @@ const Chat = () => {
         setConversations,
         isLoadingConversations,
         conversationError,
-        setConversationError,
     } = useConversations();
 
     const [selectedConversation, setSelectedConversation] = useState(null);
@@ -80,10 +80,11 @@ const Chat = () => {
 
     const socketMessagesByConversation = useChatSocketEvents({
         socket,
+        currentUserId: user?._id,
+        acknowledgeReceivedMessage,
         setConversations,
         setSelectedConversation,
     });
-
     const handleLogout = async () => {
         setLogoutError("");
         setIsLoggingOut(true);

@@ -17,6 +17,11 @@ export const usePendingMessageSync = () => {
     // Prevent overlapping sync requests.
     const isSyncingRef = useRef(false);
 
+    // Share an acknowledgement request if the same message is received
+    // through both Socket.IO and pending-message synchronization.
+    const deliveryRequestsRef = useRef(new Map());
+    const acknowledgedDeliveryIdsRef = useRef(new Set());
+
     const addSyncedMessages = useCallback((incomingMessages) => {
         setMessagesByConversation((current) => {
             const updated = { ...current };
@@ -62,32 +67,62 @@ export const usePendingMessageSync = () => {
         []
     );
 
+    // Acknowledge a message received by this user.
+    // Accepts either a message object or a message ID.
     const acknowledgeDelivery = useCallback(
-        async (message) => {
-            try {
-                const updatedMessage = await markMessageDelivered(
-                    message._id
-                );
+        async (messageOrId) => {
+            const messageId =
+                typeof messageOrId === "string"
+                    ? messageOrId
+                    : messageOrId?._id;
 
-                updateSyncedDeliveryStatus(
-                    message._id,
-                    updatedMessage.deliveryStatuses
-                );
+            if (!messageId) return false;
 
-                setFailedDeliveryIds((current) =>
-                    current.filter((id) => id !== message._id)
-                );
-
+            if (acknowledgedDeliveryIdsRef.current.has(messageId)) {
                 return true;
-            } catch {
-                setFailedDeliveryIds((current) =>
-                    current.includes(message._id)
-                        ? current
-                        : [...current, message._id]
-                );
-
-                return false;
             }
+
+            const existingRequest =
+                deliveryRequestsRef.current.get(messageId);
+
+            if (existingRequest) {
+                return existingRequest;
+            }
+
+            const request = (async () => {
+                try {
+                    const updatedMessage = await markMessageDelivered(
+                        messageId
+                    );
+
+                    acknowledgedDeliveryIdsRef.current.add(messageId);
+
+                    updateSyncedDeliveryStatus(
+                        messageId,
+                        updatedMessage.deliveryStatuses
+                    );
+
+                    setFailedDeliveryIds((current) =>
+                        current.filter((id) => id !== messageId)
+                    );
+
+                    return true;
+                } catch {
+                    setFailedDeliveryIds((current) =>
+                        current.includes(messageId)
+                            ? current
+                            : [...current, messageId]
+                    );
+
+                    return false;
+                } finally {
+                    deliveryRequestsRef.current.delete(messageId);
+                }
+            })();
+
+            deliveryRequestsRef.current.set(messageId, request);
+
+            return request;
         },
         [updateSyncedDeliveryStatus]
     );
@@ -112,21 +147,19 @@ export const usePendingMessageSync = () => {
 
                 const pageMessages = data.messages || [];
 
-                // Keep the received messages in application state before
+                // Keep received messages in application state before
                 // acknowledging their delivery.
                 addSyncedMessages(pageMessages);
 
-                // Acknowledge each received message independently.
+                // The same acknowledgement function is also used
+                // for messages received through Socket.IO.
                 await Promise.all(
-                    pageMessages.map((message) =>
-                        acknowledgeDelivery(message)
-                    )
+                    pageMessages.map(acknowledgeDelivery)
                 );
 
                 hasMore = data.hasMore;
                 after = data.nextCursor;
 
-                // Protect against an invalid cursor causing an endless loop.
                 if (hasMore && !after) {
                     throw new Error(
                         "Message sync returned an invalid pagination cursor."
@@ -148,33 +181,10 @@ export const usePendingMessageSync = () => {
     const retryFailedDeliveries = useCallback(async () => {
         if (failedDeliveryIds.length === 0) return;
 
-        const results = await Promise.all(
-            failedDeliveryIds.map(async (messageId) => {
-                try {
-                    const updatedMessage = await markMessageDelivered(
-                        messageId
-                    );
-
-                    updateSyncedDeliveryStatus(
-                        messageId,
-                        updatedMessage.deliveryStatuses
-                    );
-
-                    return { messageId, success: true };
-                } catch {
-                    return { messageId, success: false };
-                }
-            })
+        await Promise.all(
+            failedDeliveryIds.map(acknowledgeDelivery)
         );
-
-        const successfulIds = results
-            .filter((result) => result.success)
-            .map((result) => result.messageId);
-
-        setFailedDeliveryIds((current) =>
-            current.filter((id) => !successfulIds.includes(id))
-        );
-    }, [failedDeliveryIds, updateSyncedDeliveryStatus]);
+    }, [failedDeliveryIds, acknowledgeDelivery]);
 
     useEffect(() => {
         syncNow();
@@ -211,5 +221,8 @@ export const usePendingMessageSync = () => {
         syncNow,
         failedDeliveryIds,
         retryFailedDeliveries,
+
+        // Used by the Socket.IO message listener too.
+        acknowledgeReceivedMessage: acknowledgeDelivery,
     };
 };
