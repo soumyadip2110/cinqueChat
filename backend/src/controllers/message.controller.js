@@ -7,12 +7,19 @@ import User from "../models/user.model.js";
 import ApiError from "../utils/ApiError.js";
 import ApiResponse from "../utils/ApiResponse.js";
 import asyncHandler from "../utils/asyncHandler.js";
-import { publishMessageCreated, publishMessageStatus } from "../socket/messageEvents.js";
+import {
+    publishMessageCreated,
+    publishMessageStatus,
+} from "../socket/messageEvents.js";
 
 // Create or retrieve a direct conversation.
 // The sorted participant key prevents duplicate conversations.
 const getOrCreateDirectConversation = async (userId, recipientId) => {
-    const participantIds = [userId.toString(), recipientId.toString()].sort();
+    const participantIds = [
+        userId.toString(),
+        recipientId.toString(),
+    ].sort();
+
     const participantsKey = participantIds.join("_");
 
     const participants = participantIds.map(
@@ -143,7 +150,8 @@ export const sendMessage = asyncHandler(async (req, res) => {
     }
 
     const recipient = conversation.participants.find(
-        (participant) => participant.toString() !== senderId.toString()
+        (participant) =>
+            participant.toString() !== senderId.toString()
     );
 
     if (!recipient) {
@@ -244,7 +252,8 @@ export const sendBulkMessages = asyncHandler(async (req, res) => {
         return {
             recipientId: recipientIds[index],
             status: "failed",
-            message: "Unable to send message to this recipient. Please retry.",
+            message:
+                "Unable to send message to this recipient. Please retry.",
         };
     });
 
@@ -279,7 +288,6 @@ export const sendBulkMessages = asyncHandler(async (req, res) => {
         )
     );
 });
-
 
 // Get paginated conversation history.
 export const getConversationMessages = asyncHandler(
@@ -325,7 +333,7 @@ export const getConversationMessages = asyncHandler(
         }
 
         const messages = await Message.find(filter)
-            .populate("sender", "username email")
+            .populate("sender", "username")
             .sort({ createdAt: -1, _id: -1 })
             .limit(limit + 1);
 
@@ -364,8 +372,13 @@ export const syncPendingMessages = asyncHandler(
         };
 
         if (after) {
-            const cursorMessage = await Message.findById(after)
-                .select("createdAt");
+            // The cursor must belong to a message addressed to this user.
+            // It does not need to remain pending: its delivery status may
+            // already be delivered or read when the next sync is requested.
+            const cursorMessage = await Message.findOne({
+                _id: after,
+                "deliveryStatuses.user": userId,
+            }).select("createdAt");
 
             if (!cursorMessage) {
                 throw new ApiError(400, "Invalid sync cursor.");
@@ -389,7 +402,7 @@ export const syncPendingMessages = asyncHandler(
         }
 
         const messages = await Message.find(filter)
-            .populate("sender", "username email")
+            .populate("sender", "username")
             .populate("conversationId", "participants")
             .sort({ createdAt: 1, _id: 1 })
             .limit(limit + 1);
@@ -429,7 +442,8 @@ export const markMessageDelivered = asyncHandler(
         }
 
         const delivery = message.deliveryStatuses.find(
-            (item) => item.user.toString() === req.user._id.toString()
+            (item) =>
+                item.user.toString() === req.user._id.toString()
         );
 
         if (!delivery) {
@@ -491,7 +505,8 @@ export const markMessageRead = asyncHandler(
         }
 
         const delivery = message.deliveryStatuses.find(
-            (item) => item.user.toString() === req.user._id.toString()
+            (item) =>
+                item.user.toString() === req.user._id.toString()
         );
 
         if (!delivery) {

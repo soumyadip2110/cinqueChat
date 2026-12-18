@@ -7,7 +7,7 @@ const getUserRoom = (userId) => `user:${userId}`;
 export const publishMessageCreated = async (messageId) => {
     try {
         const message = await Message.findById(messageId)
-            .populate("sender", "username email")
+            .populate("sender", "username")
             .lean();
 
         if (!message) return;
@@ -20,7 +20,7 @@ export const publishMessageCreated = async (messageId) => {
                 path: "lastMessage",
                 populate: {
                     path: "sender",
-                    select: "username email",
+                    select: "username",
                 },
             })
             .lean();

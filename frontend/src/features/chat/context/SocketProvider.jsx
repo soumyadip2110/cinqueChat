@@ -31,10 +31,12 @@ const SocketProvider = ({ children }) => {
             return;
         }
 
+        let isActive = true;
+        let refreshRetryTimer = null;
+        let refreshAttempts = 0;
+
         const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
 
-        // Use VITE_SOCKET_URL when the socket server has a
-        // different public URL from the REST API.
         const socketUrl =
             import.meta.env.VITE_SOCKET_URL ||
             (apiBaseUrl
@@ -49,7 +51,22 @@ const SocketProvider = ({ children }) => {
             },
         });
 
-        // Refresh the access token and let Redux recreate the socket.
+        const scheduleRefreshRetry = () => {
+            if (!isActive || refreshRetryTimer) return;
+
+            const delay = Math.min(
+                5000 * 2 ** refreshAttempts,
+                30000
+            );
+
+            refreshAttempts += 1;
+
+            refreshRetryTimer = setTimeout(() => {
+                refreshRetryTimer = null;
+                refreshSocketSession();
+            }, delay);
+        };
+
         const refreshSocketSession = async () => {
             socketInstance.disconnect();
 
@@ -57,6 +74,8 @@ const SocketProvider = ({ children }) => {
                 refreshPromiseRef.current = api
                     .post("/auth/refresh-access-token")
                     .then((response) => {
+                        if (!isActive) return;
+
                         const { accessToken: newAccessToken, user } =
                             response.data.data;
 
@@ -68,8 +87,12 @@ const SocketProvider = ({ children }) => {
                         );
                     })
                     .catch((refreshError) => {
-                        if (refreshError.response?.status === 401) {
-                            dispatch(clearAuth());
+                        if (
+                            refreshError.response?.status === 401
+                        ) {
+                            if (isActive) {
+                                dispatch(clearAuth());
+                            }
                         }
 
                         throw refreshError;
@@ -81,13 +104,19 @@ const SocketProvider = ({ children }) => {
 
             try {
                 await refreshPromiseRef.current;
-            } catch {
-                // Authentication is cleared only for HTTP 401.
-                // Transient failures do not automatically log the user out.
+                refreshAttempts = 0;
+            } catch (refreshError) {
+                // A 401 means the refresh session is invalid.
+                // Other failures may be temporary, so retry later.
+                if (
+                    isActive &&
+                    refreshError.response?.status !== 401
+                ) {
+                    scheduleRefreshRetry();
+                }
             }
         };
 
-        // Receive the initial online contacts list.
         socketInstance.on(
             "presence:snapshot",
             ({ onlineUserIds: userIds = [] } = {}) => {
@@ -97,7 +126,6 @@ const SocketProvider = ({ children }) => {
             }
         );
 
-        // Apply subsequent presence changes.
         socketInstance.on(
             "presence:update",
             ({ userId, status } = {}) => {
@@ -117,12 +145,10 @@ const SocketProvider = ({ children }) => {
             }
         );
 
-        // Handle access-token expiry reported by the server.
         socketInstance.on("auth:token-expired", () => {
             refreshSocketSession();
         });
 
-        // Handle rejected access tokens during connection.
         socketInstance.on("connect_error", (error) => {
             if (
                 error.message === "Unauthorized socket connection."
@@ -135,6 +161,12 @@ const SocketProvider = ({ children }) => {
         socketInstance.connect();
 
         return () => {
+            isActive = false;
+
+            if (refreshRetryTimer) {
+                clearTimeout(refreshRetryTimer);
+            }
+
             socketInstance.removeAllListeners();
             socketInstance.disconnect();
 
