@@ -607,7 +607,7 @@ const MessageHistory = ({ conversationId, currentUserId, recipientId, syncedMess
 
                                                     {isOwnMessage && (
                                                         <span
-                                                            className="flex items-center gap-1"
+                                                            className="flex items-center"
                                                             title={
                                                                 status === "read"
                                                                     ? "Read"
@@ -615,16 +615,30 @@ const MessageHistory = ({ conversationId, currentUserId, recipientId, syncedMess
                                                                         ? "Delivered"
                                                                         : "Sent"
                                                             }
+                                                            role="img"
+                                                            aria-label={
+                                                                status === "read"
+                                                                    ? "Message read"
+                                                                    : status === "delivered"
+                                                                        ? "Message delivered"
+                                                                        : "Message sent"
+                                                            }
                                                         >
                                                             {status === "read" ? (
                                                                 <CheckCheck
-                                                                    size={14}
-                                                                    className="text-sky-200"
+                                                                    size={15}
+                                                                    className="text-yellow-300"
                                                                 />
                                                             ) : status === "delivered" ? (
-                                                                <CheckCheck size={14} />
+                                                                <CheckCheck
+                                                                    size={15}
+                                                                    className="text-slate-200"
+                                                                />
                                                             ) : (
-                                                                <Check size={14} />
+                                                                <Check
+                                                                    size={15}
+                                                                    className="text-slate-200"
+                                                                />
                                                             )}
                                                         </span>
                                                     )}
