@@ -349,6 +349,9 @@ export const getConversationAttachmentUrl = asyncHandler(
                     type: "authenticated",
                     expires_at: expiresAt,
                     attachment: forceDownload,
+                    target_filename: forceDownload
+                        ? attachment.originalName
+                        : undefined,
                 }
             );
         } catch (error) {

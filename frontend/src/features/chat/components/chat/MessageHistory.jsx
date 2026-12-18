@@ -157,6 +157,8 @@ const MessageFile = ({ messageId, attachment, attachmentIndex, isOwnMessage }) =
         setIsDownloading(true);
         setDownloadError("");
 
+        let objectUrl;
+
         try {
             const data = await getConversationAttachmentUrl({
                 messageId,
@@ -164,14 +166,36 @@ const MessageFile = ({ messageId, attachment, attachmentIndex, isOwnMessage }) =
                 download: true,
             });
 
-            // Cloudinary responds with the file as an attachment.
-            window.location.assign(data.url);
+            const response = await fetch(data.url);
+
+            if (!response.ok) {
+                throw new Error("File download failed.");
+            }
+
+            const blob = await response.blob();
+            objectUrl = URL.createObjectURL(blob);
+
+            const link = document.createElement("a");
+            link.href = objectUrl;
+            link.download =
+                data.fileName ||
+                attachment.originalName ||
+                "file";
+
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
         } catch (err) {
             setDownloadError(
                 err.response?.data?.message ||
+                err.message ||
                 "Download could not be started."
             );
         } finally {
+            if (objectUrl) {
+                setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+            }
+
             setIsDownloading(false);
         }
     };

@@ -21,6 +21,59 @@ const ALLOWED_FILE_TYPES = new Set([
     "application/x-zip-compressed",
 ]);
 
+// Additional source-code, documentation, and configuration formats.
+const ALLOWED_TEXT_EXTENSIONS = new Set([
+    // Source code
+    ".js", ".jsx", ".ts", ".tsx", ".py", ".java",
+    ".c", ".cpp", ".h", ".hpp", ".cs", ".go", ".rs", ".php",
+
+    // Web and structured data
+    ".html", ".htm", ".css", ".scss", ".json", ".xml",
+    ".yaml", ".yml", ".graphql", ".gql",
+
+    // Documentation, queries, scripts, and configuration
+    ".md", ".mdx", ".sql", ".sh", ".bash", ".bat", ".cmd",
+    ".toml", ".ini", ".conf", ".config", ".properties",
+    ".vue", ".svelte", ".txt", ".csv",
+
+    // Common dotfiles (actual .env and credential/key files are excluded)
+    ".gitignore", ".dockerignore", ".editorconfig",
+]);
+
+const ALLOWED_TEXT_MIME_TYPES = new Set([
+    "text/plain",
+    "text/csv",
+    "text/html",
+    "text/css",
+    "text/xml",
+    "text/markdown",
+    "text/javascript",
+    "text/yaml",
+    "text/x-markdown",
+    "text/x-python",
+    "text/x-shellscript",
+    "text/x-sql",
+    "text/x-c",
+    "text/x-c++",
+    "text/x-java-source",
+    "text/x-chdr",
+    "text/x-csrc",
+    "text/x-c++src",
+    "text/x-c++hdr",
+    "video/mp2t",
+    "application/x-httpd-php",
+    "application/octet-stream",
+    "application/json",
+    "application/xml",
+    "application/javascript",
+    "application/x-javascript",
+    "application/yaml",
+    "application/x-yaml",
+    "application/sql",
+    "application/x-sh",
+    "application/toml",
+]);
+
 const ACCEPTED_FILE_TYPES = [
     "image/jpeg",
     "image/png",
@@ -36,7 +89,15 @@ const ACCEPTED_FILE_TYPES = [
     ".ppt",
     ".pptx",
     ".zip",
+    ...ALLOWED_TEXT_EXTENSIONS,
 ].join(",");
+
+const getFileExtension = (fileName = "") => {
+    const normalizedName = fileName.toLowerCase();
+    const lastDotIndex = normalizedName.lastIndexOf(".");
+
+    return lastDotIndex < 0 ? "" : normalizedName.slice(lastDotIndex);
+};
 
 function createClientMessageId() {
     return crypto.randomUUID();
@@ -44,6 +105,7 @@ function createClientMessageId() {
 
 function formatFileSize(bytes) {
     if (bytes < 1024) return `${bytes} B`;
+
     if (bytes < 1024 * 1024) {
         return `${(bytes / 1024).toFixed(1)} KB`;
     }
@@ -51,7 +113,11 @@ function formatFileSize(bytes) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export default function MessageComposer({ onSend, onSendAttachment, disabled = false }) {
+export default function MessageComposer({
+    onSend,
+    onSendAttachment,
+    disabled = false,
+}) {
     const [content, setContent] = useState("");
     const [pendingMessage, setPendingMessage] = useState(null);
     const [isSending, setIsSending] = useState(false);
@@ -117,7 +183,9 @@ export default function MessageComposer({ onSend, onSendAttachment, disabled = f
     const handleSend = async (event) => {
         event.preventDefault();
 
-        if (disabled || isSending || pendingMessage || selectedAttachment) return;
+        if (disabled || isSending || pendingMessage || selectedAttachment) {
+            return;
+        }
 
         const trimmedContent = content.trim();
 
@@ -172,7 +240,17 @@ export default function MessageComposer({ onSend, onSendAttachment, disabled = f
             return;
         }
 
-        if (!ALLOWED_FILE_TYPES.has(file.type)) {
+        const isPlainTextMimeType =
+            file.type === "text/plain" || file.type === "text/csv";
+
+        const isAllowedMimeType =
+            ALLOWED_FILE_TYPES.has(file.type) && !isPlainTextMimeType;
+
+        const isAllowedTextFile =
+            ALLOWED_TEXT_EXTENSIONS.has(getFileExtension(file.name)) &&
+            (!file.type || ALLOWED_TEXT_MIME_TYPES.has(file.type));
+
+        if (!isAllowedMimeType && !isAllowedTextFile) {
             setAttachmentError("This file type is not supported.");
             return;
         }
@@ -187,7 +265,14 @@ export default function MessageComposer({ onSend, onSendAttachment, disabled = f
     };
 
     const handleSendAttachment = async () => {
-        if (!selectedAttachment || !onSendAttachment || isSending || disabled) return;
+        if (
+            !selectedAttachment ||
+            !onSendAttachment ||
+            isSending ||
+            disabled
+        ) {
+            return;
+        }
 
         setIsSending(true);
         setAttachmentError("");
@@ -280,6 +365,7 @@ export default function MessageComposer({ onSend, onSendAttachment, disabled = f
                         <p className="text-sm font-semibold text-red-700">
                             Message not sent
                         </p>
+
                         <p className="mt-0.5 break-words text-xs leading-5 text-red-600">
                             {error}
                         </p>

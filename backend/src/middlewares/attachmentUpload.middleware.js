@@ -5,6 +5,7 @@ import ApiError from "../utils/ApiError.js";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
+// Existing formats that have a dedicated binary/content signature check.
 const allowedMimeTypes = new Set([
     // Images
     "image/jpeg",
@@ -27,6 +28,79 @@ const allowedMimeTypes = new Set([
     "application/zip",
     "application/x-zip-compressed",
 ]);
+
+// Text-based developer files.
+const allowedTextExtensions = new Set([
+    // Source code
+    ".js", ".jsx", ".ts", ".tsx", ".py", ".java",
+    ".c", ".cpp", ".h", ".hpp", ".cs", ".go", ".rs", ".php",
+
+    // Web and structured data
+    ".html", ".htm", ".css", ".scss", ".json", ".xml",
+    ".yaml", ".yml", ".graphql", ".gql",
+
+    // Documentation, queries, scripts, and configuration
+    ".md", ".mdx", ".sql", ".sh", ".bash", ".bat", ".cmd",
+    ".toml", ".ini", ".conf", ".config", ".properties",
+    ".vue", ".svelte", ".txt", ".csv",
+
+    // Common dotfiles (actual .env and credential/key files are excluded)
+    ".gitignore", ".dockerignore", ".editorconfig",
+]);
+
+// MIME types reported by browsers and operating systems for text files.
+const allowedTextMimeTypes = new Set([
+    "text/plain",
+    "text/csv",
+    "text/html",
+    "text/css",
+    "text/xml",
+    "text/markdown",
+    "text/javascript",
+    "text/yaml",
+    "text/x-markdown",
+    "text/x-python",
+    "text/x-shellscript",
+    "text/x-sql",
+    "text/x-c",
+    "text/x-c++",
+    "text/x-java-source",
+    "text/x-chdr",
+    "text/x-csrc",
+    "text/x-c++src",
+    "text/x-c++hdr",
+    "video/mp2t",
+    "application/x-httpd-php",
+    "application/octet-stream",
+    "application/json",
+    "application/xml",
+    "application/javascript",
+    "application/x-javascript",
+    "application/yaml",
+    "application/x-yaml",
+    "application/sql",
+    "application/x-sh",
+    "application/toml",
+]);
+
+const getFileExtension = (originalName = "") => {
+    const normalizedName = originalName.toLowerCase();
+    const lastDotIndex = normalizedName.lastIndexOf(".");
+
+    if (lastDotIndex < 0) return "";
+
+    // Also handles dotfiles such as .gitignore.
+    return normalizedName.slice(lastDotIndex);
+};
+
+const isAllowedTextFile = (file) => {
+    const extension = getFileExtension(file.originalname);
+
+    return (
+        allowedTextExtensions.has(extension) &&
+        allowedTextMimeTypes.has(file.mimetype)
+    );
+};
 
 const hasBytesAtStart = (buffer, signature) => {
     return (
@@ -122,12 +196,10 @@ const hasValidFileSignature = (file) => {
                 ])
             );
 
-        case "text/plain":
-        case "text/csv":
-            return isValidTextFile(buffer);
-
         default:
-            return false;
+            // Text files require an explicit extension + MIME pairing
+            // and valid UTF-8 content.
+            return isAllowedTextFile(file) && isValidTextFile(buffer);
     }
 };
 
@@ -140,7 +212,15 @@ const upload = multer({
     },
 
     fileFilter: (req, file, callback) => {
-        if (!allowedMimeTypes.has(file.mimetype)) {
+        const isPlainTextMimeType =
+            file.mimetype === "text/plain" ||
+            file.mimetype === "text/csv";
+
+        const isAllowed =
+            (allowedMimeTypes.has(file.mimetype) && !isPlainTextMimeType) ||
+            isAllowedTextFile(file);
+
+        if (!isAllowed) {
             return callback(
                 new ApiError(
                     400,
