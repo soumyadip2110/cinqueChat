@@ -85,6 +85,7 @@ const Chat = () => {
         setConversations,
         setSelectedConversation,
     });
+    
     const handleLogout = async () => {
         setLogoutError("");
         setIsLoggingOut(true);
@@ -184,9 +185,6 @@ const Chat = () => {
                     <div className="hidden text-right sm:block">
                         <p className="text-sm font-semibold text-slate-800">
                             {user?.username}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                            Online
                         </p>
                     </div>
 

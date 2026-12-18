@@ -177,10 +177,6 @@ const ConversationList = ({
                                     "Start a conversation"}
                             </p>
                         </div>
-
-                        {isSelected && (
-                            <div className="h-2 w-2 shrink-0 rounded-full bg-blue-600" />
-                        )}
                     </button>
                 );
             })}
